@@ -18,14 +18,17 @@
     // Id do usuário em edição; vazio = cadastro novo.
     editId = $('user-create-main').dataset.editId || '',
     // Edição feita pelo Administrador Master em OUTRO usuário: a seção "Redefinir senha" aparece (cadastro.php).
-    canResetPassword = !!form.querySelector('[data-redefinir-senha="1"]');
+    canResetPassword = !!form.querySelector('[data-redefinir-senha="1"]'),
+    // Administrador Master editando a SI MESMO: a seção vira "Alterar minha senha" e pede a senha atual.
+    ownPassword = !!form.querySelector('[data-propria-senha="1"]');
 
-  // "Mostrar senha digitada": troca os dois campos entre password e text.
+  // "Mostrar senha digitada": troca os campos de senha entre password e text (inclui a senha atual, se houver).
   $('mostrar-senha').addEventListener('change', event => {
     event.stopPropagation(); // ver a senha não conta como alteração do formulário
     const type = event.target.checked ? 'text' : 'password';
-    $('senha').type = type;
-    $('confirmar-senha').type = type;
+    ['senha-atual', 'senha', 'confirmar-senha'].forEach(id => {
+      if ($(id)) $(id).type = type;
+    });
   });
   $('mostrar-senha').addEventListener('input', event => event.stopPropagation());
   // Validações e máscaras compartilhadas (public/assets/js/validacao.js).
@@ -219,12 +222,17 @@
     // Cadastro: senha obrigatória. Edição pelo Master: só confere se digitou algo (em branco = mantém a atual).
     const password = $('senha').value;
     const passwordBytes = new TextEncoder().encode(password).length;
-    if (!editId || (canResetPassword && (password || $('confirmar-senha').value))) {
+    // Troca da própria senha: qualquer um dos três campos preenchido obriga os três.
+    const currentPassword = ownPassword ? $('senha-atual').value : '';
+    const changingPassword = (canResetPassword || ownPassword) && (password || $('confirmar-senha').value || currentPassword);
+    if (!editId || changingPassword) {
       if ([...password].length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
         errors.senha = 'Use de 8 a 72 caracteres, com letras e números.';
       else if (passwordBytes > 72) errors.senha = 'Use no máximo 72 caracteres (letras acentuadas contam como 2).';
+      else if (ownPassword && password === currentPassword) errors.senha = 'A nova senha precisa ser diferente da atual.';
       if (!$('confirmar-senha').value || password !== $('confirmar-senha').value)
         errors['confirmar-senha'] = 'As senhas devem ser iguais.';
+      if (ownPassword && !currentPassword) errors['senha-atual'] = 'Informe a sua senha atual.';
     }
     if (!form.querySelector('input[name="perfil"]:checked')?.value) errors.cargo_id = 'Selecione o perfil de acesso.';
     return errors;
@@ -311,6 +319,20 @@
           // Os dados já foram salvos; só a senha falhou (ex.: senha fora da regra).
           if (reset.result.fields) showErrors(reset.result.fields);
           notice('Dados salvos, mas a senha não foi alterada: ' + (reset.result.error || 'tente novamente.'));
+          return;
+        }
+      }
+      // Master trocando a própria senha: POST conta/senha confere a senha atual (UsuarioController::alterarSenha).
+      if (editId && ownPassword && $('senha').value) {
+        const own = await post('conta/senha', { senha_atual: $('senha-atual').value, nova_senha: $('senha').value }, controller.signal);
+        if (!own.response.ok) {
+          // A API chama os campos de senha_atual / nova_senha; na tela eles são senha-atual / senha.
+          const fields = own.result.fields || {};
+          showErrors({
+            ...(fields.senha_atual ? { 'senha-atual': fields.senha_atual } : {}),
+            ...(fields.nova_senha ? { senha: fields.nova_senha } : {}),
+          });
+          notice('Dados salvos, mas a senha não foi alterada: ' + (own.result.error || 'tente novamente.'));
           return;
         }
       }
