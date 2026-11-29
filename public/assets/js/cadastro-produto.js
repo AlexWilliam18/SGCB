@@ -46,7 +46,88 @@
     hint.className = 'hint';
     hint.textContent = 'Para incluir ou retirar contêineres, use "Ajustar estoque" nos dados do produto (tela de Produtos).';
     document.querySelector('.stock-grid').before(hint);
+    // Na edição não se escolhe modelo (o código é o do próprio produto) nem se informa data de compra
+    // (ela é de cada entrada de contêineres, não do produto).
+    $('modelo_existente').closest('.select-control').hidden = true;
+    $('hint-modelo').hidden = true;
+    $('data_compra').closest('.field').hidden = true;
   }
+
+  // ---------------------------------------------------------------------------
+  // Modelo existente (só no cadastro novo): escolher um código já cadastrado (ex.: CB-A) puxa nome,
+  // categoria, descrição, preços e limites do modelo e trava esses campos. A pessoa informa só o
+  // fornecedor, o valor pago, a quantidade, o status e a data da compra (opcional), e o Salvar dá
+  // entrada nos contêineres desse modelo (POST /api/produtos/{id}/estoque) em vez de criar outro produto.
+  // ---------------------------------------------------------------------------
+  let modeloId = null; // id do modelo escolhido; null = novo modelo
+  const travados = ['nome', 'descricao', 'diaria', 'quinzenal', 'mensal', 'limite_inicial', 'limite_maximo', 'maximo_estoque'];
+  // Textos originais dos rótulos que mudam no modo "modelo existente".
+  const rotulo = id => form.querySelector(`label[for="${id}"]`);
+  const textosOriginais = {
+    valor: rotulo('valor_total_bem').textContent,
+    quantidade: rotulo('quantidade').textContent,
+    dicaQuantidade: $('hint-quantidade').textContent,
+  };
+
+  // Trava (ou destrava) os campos que vêm do modelo. Chamado de novo depois de salvar, porque o
+  // envio desativa e reativa todos os campos do formulário.
+  function aplicarTrava() {
+    const travar = modeloId !== null;
+    travados.forEach(id => ($(id).readOnly = travar));
+    $('categoria_id').disabled = travar;
+    $('codigo').hidden = travar;
+  }
+
+  async function escolherModelo(id) {
+    if (!id) {
+      // Volta para "Novo modelo": destrava e limpa os dados que vieram do modelo.
+      modeloId = null;
+      aplicarTrava();
+      travados.forEach(campo => ($(campo).value = ['limite_inicial', 'limite_maximo', 'maximo_estoque'].includes(campo) ? '0' : ''));
+      $('codigo').value = '';
+      $('description-count').textContent = '0/500';
+      rotulo('valor_total_bem').textContent = textosOriginais.valor;
+      rotulo('quantidade').textContent = textosOriginais.quantidade;
+      $('hint-quantidade').textContent = textosOriginais.dicaQuantidade;
+      $('model-notice').hidden = true;
+      $('save-product').textContent = saveLabel;
+      return;
+    }
+    // Busca o modelo (GET /api/produtos/{id}) e preenche os campos com o padrão dele.
+    const response = await fetch(window.SGCB_API + 'produtos/' + encodeURIComponent(id), { cache: 'no-store' });
+    const product = await readJson(response);
+    if (!response.ok || !product) {
+      notice(product?.error || 'Não foi possível carregar o modelo escolhido.');
+      $('modelo_existente').value = '';
+      return;
+    }
+    modeloId = String(product.id);
+    $('nome').value = product.nome || '';
+    $('codigo').value = product.codigo || '';
+    $('descricao').value = product.descricao || '';
+    $('description-count').textContent = $('descricao').value.length + '/500';
+    selectValue('categoria_id', product.categoria_id, product.categoria);
+    const fieldsByPeriod = { DIARIA: 'diaria', QUINZENAL: 'quinzenal', MENSAL: 'mensal' };
+    (product.precos || []).forEach(price => {
+      if (fieldsByPeriod[price.periodicidade]) $(fieldsByPeriod[price.periodicidade]).value = money(price.valor);
+    });
+    ['limite_inicial', 'limite_maximo', 'maximo_estoque'].forEach(name => ($(name).value = product[name] ?? 0));
+    // Fornecedor e valor pago são desta compra: começam vazios para a pessoa informar.
+    $('fornecedor_id').value = '';
+    $('valor_total_bem').value = '';
+    rotulo('valor_total_bem').textContent = 'Valor pago por contêiner *';
+    rotulo('quantidade').textContent = 'Quantidade de contêineres comprados *';
+    $('hint-quantidade').textContent = `Eles entram com os códigos ${product.codigo}-NNN.`;
+    const ativos = product.total - product.inativa;
+    $('model-notice').textContent =
+      `Entrada de contêineres no modelo ${product.codigo} (${ativos} ativo(s) hoje` +
+      (product.maximo_estoque ? `, máximo ${product.maximo_estoque}` : '') +
+      '). Nome, descrição, preços e limites são os do modelo e não mudam aqui; para alterá-los, use "Editar produto".';
+    $('model-notice').hidden = false;
+    $('save-product').textContent = 'Salvar entrada';
+    aplicarTrava();
+  }
+  $('modelo_existente').addEventListener('change', event => escolherModelo(event.target.value));
 
   // Valor numérico → "R$ 1.234,56" (mesmo formato do blur dos campos de dinheiro).
   const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
@@ -137,6 +218,13 @@
       csrf = data.csrf_token;
       fill('categoria_id', data.categorias, 'Selecione a categoria');
       fill('fornecedor_id', data.fornecedores, 'Selecione o fornecedor');
+      // Códigos dos modelos já cadastrados (ex.: "CB-A — Contêiner Modelo A (2,00 m)"), mantendo a escolha atual.
+      if (Array.isArray(data.modelos)) {
+        const escolhido = $('modelo_existente').value;
+        $('modelo_existente').replaceChildren(new Option('Novo modelo (digitar código)', ''));
+        data.modelos.forEach(m => $('modelo_existente').append(new Option(`${m.codigo} — ${m.nome}`, String(m.id))));
+        $('modelo_existente').value = escolhido;
+      }
       const activeCategories = data.categorias.filter(category => category.ativo !== false).length;
       // Cadastro novo precisa de categoria e fornecedor ativos para escolher. Na edição não: o produto
       // já tem os seus e o servidor aceita mantê-los mesmo inativos (achado A06), então o Salvar
@@ -236,8 +324,12 @@
       high = Number(data.limite_maximo),
       cap = Number(data.maximo_estoque);
     if (high && low > high) fieldError('limite_maximo', 'O limite máximo deve ser maior ou igual ao limite inicial.');
-    if (cap && (low > cap || high > cap || (!editId && Number(data.quantidade) > cap)))
+    // No modelo existente o teto considera os contêineres que ele já tem: o servidor confere.
+    if (!modeloId && cap && (low > cap || high > cap || (!editId && Number(data.quantidade) > cap)))
       fieldError('maximo_estoque', 'O máximo de estoque deve comportar os limites e a quantidade inicial.');
+    // Data da compra (opcional) não pode ser depois de hoje (o servidor confere de novo).
+    const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    if (data.data_compra && data.data_compra > hoje) fieldError('data_compra', 'A data da compra não pode ser depois de hoje.');
     const firstInvalid = form.querySelector('[aria-invalid=true]');
     if (firstInvalid) {
       firstInvalid.focus();
@@ -252,17 +344,33 @@
     const controller = new AbortController(),
       timeout = setTimeout(() => controller.abort(), 30000);
     try {
-      // Cadastro novo: POST produtos; edição: POST produtos/{id}.
-      const response = await fetch(window.SGCB_API + (editId ? 'produtos/' + encodeURIComponent(editId) : 'produtos'), {
+      // Cadastro novo: POST produtos; edição: POST produtos/{id};
+      // modelo existente: entrada de contêineres em POST produtos/{id}/estoque (fornecedor, valor pago e data da compra).
+      const rota = modeloId
+        ? 'produtos/' + encodeURIComponent(modeloId) + '/estoque'
+        : editId
+          ? 'produtos/' + encodeURIComponent(editId)
+          : 'produtos';
+      const corpo = modeloId
+        ? {
+            quantidade: Number(data.quantidade),
+            fornecedor_id: data.fornecedor_id,
+            valor_compra: data.valor_total_bem,
+            data_compra: data.data_compra,
+            estado_operacional: data.estado_operacional,
+          }
+        : data;
+      const response = await fetch(window.SGCB_API + rota, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify(data),
+        body: JSON.stringify(corpo),
         signal: controller.signal,
       });
       const result = (await readJson(response)) || {};
       if (!response.ok) {
         // A API pode devolver erros por campo em "fields"; 403 = token CSRF inválido/expirado.
-        Object.entries(result.fields || {}).forEach(([key, value]) => fieldError(key, value));
+        // Na entrada em modelo existente o servidor chama o valor pago de "valor_compra": o campo da tela é valor_total_bem.
+        Object.entries(result.fields || {}).forEach(([key, value]) => fieldError(key === 'valor_compra' ? 'valor_total_bem' : key, value));
         if (response.status === 403) ready = false;
         throw Error(result.error || 'Não foi possível salvar o produto.');
       }
@@ -274,7 +382,13 @@
       try {
         sessionStorage.setItem(
           'produto-criado',
-          JSON.stringify({ nome: result.nome, unidades: result.unidades_criadas, editado: Boolean(editId) })
+          JSON.stringify({
+            nome: result.nome,
+            // A entrada em modelo existente devolve "afetadas"; o cadastro novo, "unidades_criadas".
+            unidades: modeloId ? result.afetadas : result.unidades_criadas,
+            editado: Boolean(editId),
+            entrada: Boolean(modeloId),
+          })
         );
       } catch (_) {
         /* O cadastro já foi confirmado pelo servidor; só o aviso na listagem não aparece. */
@@ -292,7 +406,8 @@
       busy = false;
       form.removeAttribute('aria-busy');
       fields().forEach(el => (el.disabled = false));
-      $('save-product').textContent = saveLabel;
+      aplicarTrava(); // a categoria volta a ficar travada no modo "modelo existente"
+      $('save-product').textContent = modeloId ? 'Salvar entrada' : saveLabel;
       updateSave();
       const invalid = form.querySelector('[aria-invalid=true]');
       if (invalid) invalid.focus();

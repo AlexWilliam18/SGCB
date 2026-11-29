@@ -262,10 +262,36 @@
     margin-bottom: 16px
 }
 
+/* Fornecedor, valor pago e data da compra (opcional) */
 .purchase-grid {
     display: grid;
-    grid-template-columns: .81fr 1fr;
+    grid-template-columns: .81fr 1fr .55fr;
     gap: 20px
+}
+
+/* Código: seletor de modelo e, abaixo, o campo do código novo (escondido quando o modelo já existe) */
+.field-codigo #codigo {
+    margin-top: 8px
+}
+
+/* Aviso de "entrada em modelo existente" abaixo dos dados do produto */
+.model-notice {
+    margin-top: 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--accent-line);
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--ink);
+    font-size: 12px;
+    line-height: 18px
+}
+
+/* Campos travados com os dados do modelo existente (só leitura) */
+.field :is(input, textarea)[readonly],
+.field select:disabled {
+    background-color: var(--surface-2);
+    color: var(--muted);
+    cursor: default
 }
 
 /* ==========================================================================
