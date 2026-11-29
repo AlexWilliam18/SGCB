@@ -81,8 +81,8 @@
     selectValue('categoria_id', product.categoria_id, product.categoria);
     selectValue('fornecedor_id', product.fornecedor_id, product.fornecedor);
     $('valor_total_bem').value = money(product.valor_total_bem);
-    // Preços por periodicidade → campos diaria, semanal, quinzenal e mensal.
-    const fieldsByPeriod = { DIARIA: 'diaria', SEMANAL: 'semanal', QUINZENAL: 'quinzenal', MENSAL: 'mensal' };
+    // Preços por periodicidade → campos diaria, quinzenal e mensal.
+    const fieldsByPeriod = { DIARIA: 'diaria', QUINZENAL: 'quinzenal', MENSAL: 'mensal' };
     (product.precos || []).forEach(price => {
       if (fieldsByPeriod[price.periodicidade]) $(fieldsByPeriod[price.periodicidade]).value = money(price.valor);
     });

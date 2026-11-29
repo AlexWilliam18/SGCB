@@ -16,7 +16,8 @@
   const field = name => form.elements.namedItem(name);
   const listUrl = $('#contract-form-main').dataset.listaUrl;
   const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-  const BILLING = { DIARIA: 'Diária', SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal' };
+  // Periodicidades que a Casa Barretto cobra (sem semanal).
+  const BILLING = { DIARIA: 'Diária', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal' };
   const STATES = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 
   // Dados vindos da API e estado da tela.

@@ -22,6 +22,7 @@ final class Contrato extends Modelo
     public const STATUS = ['RASCUNHO', 'ATIVO', 'FINALIZADO', 'CANCELADO'];
 
     /** Dias de cada periodicidade (base do número de períodos e do intervalo das parcelas). */
+    // SEMANAL fica só para calcular contratos antigos; contrato novo aceita apenas Produto::PERIODICIDADES.
     public const DIAS_PERIODO = ['DIARIA' => 1, 'SEMANAL' => 7, 'QUINZENAL' => 15, 'MENSAL' => 30];
 
     /**

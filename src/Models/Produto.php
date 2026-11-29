@@ -9,7 +9,8 @@
 
 final class Produto extends Modelo
 {
-    public const PERIODICIDADES = ['DIARIA', 'SEMANAL', 'QUINZENAL', 'MENSAL'];
+    // A Casa Barretto cobra por diária, quinzena ou mês (o semanal foi removido em 29/11/2026).
+    public const PERIODICIDADES = ['DIARIA', 'QUINZENAL', 'MENSAL'];
 
     /** Máximo de unidades que entram ou saem em um único "Ajustar estoque" (igual ao cadastro inicial). */
     public const LIMITE_AJUSTE_ESTOQUE = 1000;
@@ -17,7 +18,6 @@ final class Produto extends Modelo
     /** Campo do formulário (cadastro-produto) → periodicidade gravada em precos_produto. */
     private const CAMPOS_PRECO = [
         'diaria'    => 'DIARIA',
-        'semanal'   => 'SEMANAL',
         'quinzenal' => 'QUINZENAL',
         'mensal'    => 'MENSAL',
     ];
@@ -151,7 +151,7 @@ final class Produto extends Modelo
     {
         $consulta = self::pdo()->prepare(
             "SELECT periodicidade, valor FROM precos_produto WHERE produto_id = :id
-              ORDER BY FIELD(periodicidade, 'DIARIA', 'SEMANAL', 'QUINZENAL', 'MENSAL')"
+              ORDER BY FIELD(periodicidade, 'DIARIA', 'QUINZENAL', 'MENSAL')"
         );
         $consulta->execute(['id' => $produtoId]);
 
@@ -190,10 +190,10 @@ final class Produto extends Modelo
 
     /**
      * Cadastro de produto (POST /api/produtos do cadastro-produto.js). Grava o produto,
-     * os quatro preços e gera as unidades físicas da quantidade inicial.
+     * os três preços (diária, quinzenal e mensal) e gera as unidades físicas da quantidade inicial.
      *
      * Campos: categoria_id, fornecedor_id, codigo, nome, descricao, valor_total_bem,
-     * diaria, semanal, quinzenal, mensal, quantidade, estado_operacional,
+     * diaria, quinzenal, mensal, quantidade, estado_operacional,
      * limite_inicial, limite_maximo, maximo_estoque (0 = sem limite) e localidade (opcional).
      *
      * @return array{id: int, nome: string, unidades_criadas: int}

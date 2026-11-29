@@ -277,7 +277,7 @@
         ['Em manutenção', product.manutencao],
         ['Unidades inativas', product.inativa],
       ];
-      const periods = { DIARIA: 'Diária', SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal' };
+      const periods = { DIARIA: 'Diária', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal' };
       (product.precos || []).forEach(p => fields.push([periods[p.periodicidade] || p.periodicidade, money(p.valor)]));
       fields.forEach(([label, value]) => {
         const div = document.createElement('div'),
