@@ -56,7 +56,7 @@ DELIMITER ;
 -- Exercício 8 — Pesquisar registros pelo nome.
 -- Busca o produto com o nome exatamente igual ao informado.
 -- Parâmetro: p_nome = nome do produto.
--- Exemplo:   CALL BuscarProdutoPorNome('Contêiner Escritório 20 pés');
+-- Exemplo:   CALL BuscarProdutoPorNome('Contêiner Modelo B (2,50 m)');
 -- A comparação não diferencia maiúsculas/minúsculas (utf8mb4_unicode_ci).
 -- -----------------------------------------------------------------------------
 DELIMITER $$
@@ -93,10 +93,10 @@ DELIMITER ;
 -- Exercício 10 — Inserir um novo registro usando parâmetros.
 -- Cadastra um novo produto já como ativo (TRUE).
 -- Parâmetros: p_categoria_id, p_codigo, p_nome, p_descricao, p_valor_total_bem.
--- Exemplos:  CALL InserirProduto(15, 'C12-ESC', 'Contêiner Escritório 12 pés',
---                                'Escritório compacto para obra', 28000.00);
---            CALL InserirProduto(18, 'C20-REF', 'Contêiner Refrigerado 20 pés',
---                                'Câmara fria para alimentos', 85000.00);
+-- Exemplos:  CALL InserirProduto(15, 'CB-D', 'Contêiner Modelo D (3,50 m)',
+--                                'Modelo D: contêiner de 3,50 m (exemplo de modelo novo)', 60000.00);
+--            CALL InserirProduto(15, 'CB-E', 'Contêiner Modelo E (4,00 m)',
+--                                'Modelo E: contêiner de 4,00 m (exemplo de modelo novo)', 70000.00);
 -- Se o código já existir, o banco recusa (erro #1062, codigo é UNIQUE).
 -- -----------------------------------------------------------------------------
 DELIMITER $$
