@@ -406,17 +406,43 @@ final class Usuario extends Modelo
     }
 
     /** Grava o hash da nova senha, tira a obrigação de troca e revoga os "lembrar de mim". */
-    private static function gravarSenha(int $id, string $novaSenha, int $alteradoPor): void
+    /**
+     * Grava a nova senha (hash bcrypt) e encerra os "lembrar de mim" abertos do usuário.
+     * $provisoria = true marca a senha como provisória (usada quando o Master redefine a senha de alguém).
+     */
+    private static function gravarSenha(int $id, string $novaSenha, int $alteradoPor, bool $provisoria = false, string $acao = 'ALTERAR_SENHA'): void
     {
-        self::transacao(static function (PDO $pdo) use ($id, $novaSenha, $alteradoPor): void {
+        self::transacao(static function (PDO $pdo) use ($id, $novaSenha, $alteradoPor, $provisoria, $acao): void {
             $agora = self::agora();
             $pdo->prepare(
-                'UPDATE usuarios SET senha_hash = :hash, deve_alterar_senha = 0, senha_alterada_em = :agora, atualizado_em = :agora2
+                'UPDATE usuarios SET senha_hash = :hash, deve_alterar_senha = :provisoria, senha_alterada_em = :agora, atualizado_em = :agora2
                   WHERE id = :id'
-            )->execute(['hash' => password_hash($novaSenha, PASSWORD_BCRYPT), 'agora' => $agora, 'agora2' => $agora, 'id' => $id]);
+            )->execute([
+                'hash' => password_hash($novaSenha, PASSWORD_BCRYPT), 'provisoria' => $provisoria ? 1 : 0,
+                'agora' => $agora, 'agora2' => $agora, 'id' => $id,
+            ]);
             SessaoPersistente::revogarTodas($id);
-            self::auditar($alteradoPor, 'usuarios', $id, 'ALTERAR_SENHA');
+            // A auditoria registra quem trocou e quando; a senha nunca vai para o log.
+            self::auditar($alteradoPor, 'usuarios', $id, $acao);
         });
+    }
+
+    /**
+     * O Administrador Master define uma nova senha para OUTRO usuário (ex.: quem esqueceu a senha).
+     * A senha atual não é pedida nem mostrada: ela fica guardada só como hash bcrypt, que não pode ser
+     * convertido de volta em texto. A própria senha o Master troca pela tela de troca de senha (alterarSenha).
+     */
+    public static function redefinirSenhaPeloMaster(int $id, string $novaSenha, bool $provisoria, int $masterId): void
+    {
+        self::exigirUsuario($id);
+        if ($id === $masterId) {
+            throw new ErroValidacao('Para trocar a sua própria senha, use a opção de troca de senha do seu perfil.');
+        }
+        if ($erro = self::erroSenha($novaSenha)) {
+            throw new ErroValidacao('Verifique os campos destacados.', ['senha' => $erro]);
+        }
+
+        self::gravarSenha($id, $novaSenha, $masterId, $provisoria, 'REDEFINIR_SENHA');
     }
 
     /** Mesma regra do login: aceita hash bcrypt ou a senha em texto puro do seed. */

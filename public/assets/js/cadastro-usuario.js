@@ -7,6 +7,8 @@
  *   GET  /api/usuarios/5        → preenche o formulário
  *   POST /api/usuarios/5        → salva nome, e-mail, telefone e cargo (Usuario::atualizarUsuario)
  *   POST /api/usuarios/5/status → só quando o status foi trocado (Usuario::alterarStatus)
+ *   POST /api/usuarios/5/senha  → só o Administrador Master, quando digitou uma nova senha
+ *                                 (UsuarioController::redefinirSenha → Usuario::redefinirSenhaPeloMaster)
  * Depois de salvar, volta para a listagem com ?usuario_salvo=id (mostra o aviso verde).
  */
 (() => {
@@ -14,7 +16,18 @@
     form = $('user-create-form'),
     listaUrl = $('user-create-main').dataset.listaUrl,
     // Id do usuário em edição; vazio = cadastro novo.
-    editId = $('user-create-main').dataset.editId || '';
+    editId = $('user-create-main').dataset.editId || '',
+    // Edição feita pelo Administrador Master em OUTRO usuário: a seção "Redefinir senha" aparece (cadastro.php).
+    canResetPassword = !!form.querySelector('[data-redefinir-senha="1"]');
+
+  // "Mostrar senha digitada": troca os dois campos entre password e text.
+  $('mostrar-senha').addEventListener('change', event => {
+    event.stopPropagation(); // ver a senha não conta como alteração do formulário
+    const type = event.target.checked ? 'text' : 'password';
+    $('senha').type = type;
+    $('confirmar-senha').type = type;
+  });
+  $('mostrar-senha').addEventListener('input', event => event.stopPropagation());
   // Validações e máscaras compartilhadas (public/assets/js/validacao.js).
   const V = window.Validacao;
   // Status com que o usuário foi carregado (na edição, para saber se precisa chamar a rota de status).
@@ -202,10 +215,11 @@
     if ($('telefone').value.trim() && !V.telefone($('telefone').value)) errors.telefone = PHONE_MSG;
     if (!['ativo', 'inativo'].includes($('status').value)) errors.status = 'Selecione o status.';
     // Senha: 8+ caracteres, com letras e números, e no máximo 72 BYTES em UTF-8 (o bcrypt ignora o resto;
-    // letra acentuada ocupa 2 bytes). Mesma regra do Usuario::erroSenha no PHP. Na edição a senha não muda.
+    // letra acentuada ocupa 2 bytes). Mesma regra do Usuario::erroSenha no PHP.
+    // Cadastro: senha obrigatória. Edição pelo Master: só confere se digitou algo (em branco = mantém a atual).
     const password = $('senha').value;
     const passwordBytes = new TextEncoder().encode(password).length;
-    if (!editId) {
+    if (!editId || (canResetPassword && (password || $('confirmar-senha').value))) {
       if ([...password].length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
         errors.senha = 'Use de 8 a 72 caracteres, com letras e números.';
       else if (passwordBytes > 72) errors.senha = 'Use no máximo 72 caracteres (letras acentuadas contam como 2).';
@@ -285,6 +299,20 @@
           return;
         }
         originalStatus = $('status').value;
+      }
+      // Edição pelo Master com nova senha digitada: grava na rota própria (UsuarioController::redefinirSenha).
+      if (editId && canResetPassword && $('senha').value) {
+        const reset = await post(
+          'usuarios/' + encodeURIComponent(editId) + '/senha',
+          { senha: $('senha').value, provisoria: $('alterar-senha').checked },
+          controller.signal
+        );
+        if (!reset.response.ok) {
+          // Os dados já foram salvos; só a senha falhou (ex.: senha fora da regra).
+          if (reset.result.fields) showErrors(reset.result.fields);
+          notice('Dados salvos, mas a senha não foi alterada: ' + (reset.result.error || 'tente novamente.'));
+          return;
+        }
       }
       // Salvo: volta para a listagem sem perguntar sobre descartar.
       dirty = false;

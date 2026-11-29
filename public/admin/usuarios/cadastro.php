@@ -4,16 +4,29 @@
  * cadastro-usuario.js valida os campos, busca os cargos em /api/usuarios/opcoes e
  * grava em /api/usuarios (POST) com o token CSRF. A senha vira hash bcrypt no model Usuario.
  * Com ?id=5 abre em modo edição: carrega /api/usuarios/5 e salva em /api/usuarios/5
- * (a senha não é alterada na edição, por isso a seção "Dados de acesso" fica escondida).
+ * Na edição, a seção de senha vira "Redefinir senha" e só aparece para o Administrador Master editando
+ * OUTRO usuário (salva em /api/usuarios/5/senha). Para os demais, ela fica escondida.
  */
 
 require __DIR__ . '/../../../src/bootstrap.php';
 
 Autenticacao::exigirLogin();
 
+// Só quem pode ver Usuários (o Administrador Master) abre esta tela; o Gerente volta para a Visão Geral.
+if (!Usuario::temPermissao((int) Autenticacao::usuario()['id'], 'usuarios', 'visualizar')) {
+    header('Location: ' . BASE_URL . 'admin/dashboard.php');
+    exit;
+}
+
 // Id do usuário em edição (0 = cadastro novo).
 $idEdicao = max(0, (int) ($_GET['id'] ?? 0));
 $editando = $idEdicao > 0;
+
+// Na edição, só o Administrador Master (cargo ADMIN) vê "Redefinir senha", e só para OUTRO usuário
+// (a própria senha ele troca pela tela de troca de senha). A API confere de novo (UsuarioController::redefinirSenha).
+$logado             = Autenticacao::usuario();
+$podeRedefinirSenha = $editando && ($logado['cargo_codigo'] ?? '') === Usuario::CARGO_ADMIN && (int) $logado['id'] !== $idEdicao;
+$mostrarAcesso      = !$editando || $podeRedefinirSenha;
 
 $titulo       = $editando ? 'Editar usuário' : 'Novo usuário';
 $css          = ['dashboard.css', 'cadastro-usuario.css'];
@@ -53,15 +66,21 @@ require __DIR__ . '/../../../includes/head.php';
               <div class="user-field user-state"><label for="status"><?= $editando ? 'Status *' : 'Status inicial *' ?></label><div class="user-select"><select id="status" name="status" required><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select><img class="icone icone--seta" src="<?= $icones ?>seta-baixo.svg" alt="" width="10" height="6"></div><p class="user-error" id="error-status" hidden></p><p class="user-help" id="status-admin-help" hidden>O administrador não pode ser desativado.</p></div>
             </div>
           </section>
-          <!-- 2. Dados de acesso (a senha é enviada só no POST e gravada como hash; escondida na edição) -->
-          <section class="user-create-section" aria-labelledby="user-access-title"<?= $editando ? ' hidden' : '' ?>>
-            <h3 id="user-access-title">Dados de acesso</h3>
+          <!-- 2. Dados de acesso. Cadastro: senha inicial (obrigatória). Edição: só o Administrador Master vê,
+               como "Redefinir senha" (opcional; em branco mantém a senha atual). A senha vira hash e nunca é exibida. -->
+          <section class="user-create-section" aria-labelledby="user-access-title" data-redefinir-senha="<?= $podeRedefinirSenha ? '1' : '' ?>"<?= $mostrarAcesso ? '' : ' hidden' ?>>
+            <h3 id="user-access-title"><?= $editando ? 'Redefinir senha' : 'Dados de acesso' ?></h3>
+<?php if ($editando): ?>
+            <p class="user-help user-reset-help">A senha atual não pode ser exibida (ela é guardada criptografada). Para trocar, digite uma nova senha e salve; deixe em branco para manter a atual. A pessoa sai das sessões "lembrar de mim" abertas.</p>
+<?php endif; ?>
             <div class="user-form-grid user-credentials-grid">
-              <div class="user-field"><label for="senha">Senha inicial *</label><input id="senha" name="senha" type="password" placeholder="Digite uma senha" minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="password-help" required><p class="user-error" id="error-senha" hidden></p></div>
-              <div class="user-field user-confirm"><label for="confirmar-senha">Confirmar senha *</label><input id="confirmar-senha" name="confirmar_senha" type="password" placeholder="Repita a senha" minlength="8" maxlength="72" autocomplete="new-password" required><p class="user-error" id="error-confirmar-senha" hidden></p></div>
+              <div class="user-field"><label for="senha"><?= $editando ? 'Nova senha' : 'Senha inicial *' ?></label><input id="senha" name="senha" type="password" placeholder="<?= $editando ? 'Deixe em branco para manter' : 'Digite uma senha' ?>" minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="password-help"<?= $editando ? '' : ' required' ?>><p class="user-error" id="error-senha" hidden></p></div>
+              <div class="user-field user-confirm"><label for="confirmar-senha"><?= $editando ? 'Confirmar nova senha' : 'Confirmar senha *' ?></label><input id="confirmar-senha" name="confirmar_senha" type="password" placeholder="Repita a senha" minlength="8" maxlength="72" autocomplete="new-password"<?= $editando ? '' : ' required' ?>><p class="user-error" id="error-confirmar-senha" hidden></p></div>
             </div>
             <p class="user-help" id="password-help">Use de 8 a 72 caracteres, com letras e números. Letras acentuadas contam como 2 caracteres nesse limite.</p>
-            <label class="user-first-access" for="alterar-senha"><input id="alterar-senha" name="alterar_senha" type="checkbox" aria-describedby="first-access-help" checked><span>Marcar como senha provisória</span></label><p class="user-help" id="first-access-help">Combine com o usuário a troca da senha. Por enquanto o sistema só registra a marcação e não obriga a troca no primeiro acesso.</p>
+            <!-- Mostra o que está sendo digitado nos dois campos (troca type password ↔ text no cadastro-usuario.js) -->
+            <label class="user-first-access" for="mostrar-senha"><input id="mostrar-senha" type="checkbox"><span>Mostrar senha digitada</span></label>
+            <label class="user-first-access" for="alterar-senha"><input id="alterar-senha" name="alterar_senha" type="checkbox" aria-describedby="first-access-help"<?= $editando ? '' : ' checked' ?>><span>Marcar como senha provisória</span></label><p class="user-help" id="first-access-help">Combine com o usuário a troca da senha. Por enquanto o sistema só registra a marcação e não obriga a troca no primeiro acesso.</p>
           </section>
           <!-- 3. Perfil de acesso: data-cargo é o código do cargo; o value (id) vem da API -->
           <section class="user-create-section" aria-labelledby="user-role-title">
