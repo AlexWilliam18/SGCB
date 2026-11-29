@@ -84,6 +84,7 @@ $rotas = [
     ['GET',  'usuarios/{id}',                          [UsuarioController::class, 'buscar']],
     ['POST', 'usuarios/{id}',                          [UsuarioController::class, 'atualizar']],
     ['POST', 'usuarios/{id}/status',                   [UsuarioController::class, 'alterarStatus']],
+    ['POST', 'usuarios/{id}/senha',                    [UsuarioController::class, 'redefinirSenha']],
     ['POST', 'conta/senha',                            [UsuarioController::class, 'alterarSenha']],
 
     ['GET',  'empresa',                                [EmpresaController::class, 'buscar']],

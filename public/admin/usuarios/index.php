@@ -9,6 +9,12 @@ require __DIR__ . '/../../../src/bootstrap.php';
 
 Autenticacao::exigirLogin();
 
+// Só quem pode ver Usuários (o Administrador Master) abre esta tela; o Gerente volta para a Visão Geral.
+if (!Usuario::temPermissao((int) Autenticacao::usuario()['id'], 'usuarios', 'visualizar')) {
+    header('Location: ' . BASE_URL . 'admin/dashboard.php');
+    exit;
+}
+
 $titulo       = 'Usuários';
 $css          = ['dashboard.css', 'clientes.css', 'acoes.css', 'usuarios.css'];
 $js           = ['painel.js', 'acoes.js', 'usuarios.js'];
