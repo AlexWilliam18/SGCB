@@ -17,7 +17,7 @@ final class Manutencao extends Modelo
     private const STATUS_TELA = ['EM_ANDAMENTO' => 'EM_MANUTENCAO'];
 
     /** Colunas comuns à listagem e aos detalhes. */
-    private const COLUNAS = 'm.id, u.codigo, p.nome AS produto, u.localidade, m.tipo, m.status, m.prioridade, m.data_prevista,
+    private const COLUNAS = 'm.id, u.codigo, p.nome AS produto, u.localidade, m.tipo, m.status, m.prioridade, m.data_prevista, m.previsao_retorno,
                              u.ultima_vistoria_em, m.iniciada_em, m.concluida_em, r.nome AS responsavel_usuario,
                              m.responsavel_usuario_id, m.responsavel_externo, m.custo, m.descricao, m.unidade_id, m.criado_em';
 
@@ -158,9 +158,10 @@ final class Manutencao extends Modelo
 
     /**
      * Agenda uma manutenção (POST /api/manutencoes).
-     * Campos: unidade_id, tipo, prioridade, data_prevista (AAAA-MM-DD), responsavel_usuario_id, descricao.
-     * Bloqueia o dia previsto na agenda do contêiner. 409 se já houver manutenção aberta igual
-     * ou se o contêiner estiver reservado/locado nesse dia.
+     * Campos: unidade_id, tipo, prioridade, data_prevista (saída, AAAA-MM-DD), previsao_retorno (AAAA-MM-DD),
+     * responsavel_usuario_id, descricao.
+     * Bloqueia na agenda do contêiner o período da saída até o fim do dia do retorno. 409 se já houver
+     * manutenção aberta igual ou se o contêiner estiver reservado/locado em algum dia desse período.
      *
      * @return int id da manutenção.
      */
@@ -170,13 +171,17 @@ final class Manutencao extends Modelo
         $unidadeId     = self::campoInteiro($dados, 'unidade_id', $erros, true, 1);
         $tipo          = self::campoTexto($dados, 'tipo', 100, $erros, true);
         $prioridade    = self::campoOpcao($dados, 'prioridade', array_keys(self::PRIORIDADES), $erros, true);
-        $dataPrevista  = self::campoData($dados, 'data_prevista', $erros, true);
+        $dataPrevista  = self::campoData($dados, 'data_prevista', $erros, true);    // saída para a manutenção
+        $retorno       = self::campoData($dados, 'previsao_retorno', $erros, true); // volta prevista ao pátio
         $responsavelId = self::campoInteiro($dados, 'responsavel_usuario_id', $erros, true, 1);
         $externo       = self::campoTexto($dados, 'responsavel_externo', 150, $erros);
         $descricao     = self::campoTexto($dados, 'descricao', 5000, $erros);
 
         if ($dataPrevista !== null && $dataPrevista < self::hoje()) {
-            $erros['data_prevista'] = 'A data prevista não pode ser anterior a hoje.';
+            $erros['data_prevista'] = 'A saída não pode ser anterior a hoje.';
+        }
+        if ($dataPrevista !== null && $retorno !== null && $retorno < $dataPrevista) {
+            $erros['previsao_retorno'] = 'O retorno não pode ser antes da saída.';
         }
         $unidade = $unidadeId !== null ? UnidadeFisica::buscar($unidadeId) : null;
         if ($unidadeId !== null && $unidade === null) {
@@ -193,7 +198,7 @@ final class Manutencao extends Modelo
         }
         self::lancarSeErros($erros, 'Confira os campos destacados.');
 
-        return self::transacao(static function (PDO $pdo) use ($unidade, $tipo, $prioridade, $dataPrevista, $responsavelId, $externo, $descricao, $usuarioId): int {
+        return self::transacao(static function (PDO $pdo) use ($unidade, $tipo, $prioridade, $dataPrevista, $retorno, $responsavelId, $externo, $descricao, $usuarioId): int {
             UnidadeFisica::bloquearProduto($unidade['produto_id']);
 
             // Mesma manutenção já aberta para o contêiner = provável clique duplo ou duplicidade.
@@ -205,23 +210,29 @@ final class Manutencao extends Modelo
                 throw new ErroValidacao('Já existe uma manutenção deste tipo aberta para este contêiner.', ['tipo' => 'Manutenção já aberta.'], 409);
             }
 
-            [$inicio, $fim] = Produto::periodoAgenda($dataPrevista, $dataPrevista);
+            // Período bloqueado: [saída 00:00, dia seguinte ao retorno 00:00), igual ao período de um contrato.
+            [$inicio, $fim] = Produto::periodoAgenda($dataPrevista, $retorno);
             $ocupado = $pdo->prepare(
                 "SELECT 1 FROM agenda_unidades WHERE unidade_id = :u AND status IN ('RESERVADA', 'EM_USO') AND inicio < :fim AND fim > :inicio"
             );
             $ocupado->execute(['u' => $unidade['id'], 'fim' => $fim, 'inicio' => $inicio]);
             if ($ocupado->fetchColumn() !== false) {
-                throw new ErroValidacao('O contêiner está reservado ou locado nesta data.', ['data_prevista' => 'Contêiner ocupado nesta data.'], 409);
+                throw new ErroValidacao(
+                    'O contêiner está reservado ou locado em algum dia entre a saída e o retorno.',
+                    ['data_prevista' => 'Contêiner ocupado neste período.', 'previsao_retorno' => 'Contêiner ocupado neste período.'],
+                    409
+                );
             }
 
             $agora = self::agora();
             $pdo->prepare(
                 "INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista,
-                                          responsavel_externo, descricao, criado_em)
-                 VALUES (:unidade, :responsavel, :por, :tipo, :prioridade, 'AGENDADA', :prevista, :externo, :descricao, :criado)"
+                                          previsao_retorno, responsavel_externo, descricao, criado_em)
+                 VALUES (:unidade, :responsavel, :por, :tipo, :prioridade, 'AGENDADA', :prevista, :retorno, :externo, :descricao, :criado)"
             )->execute([
                 'unidade' => $unidade['id'], 'responsavel' => $responsavelId, 'por' => $usuarioId, 'tipo' => $tipo,
-                'prioridade' => $prioridade, 'prevista' => $inicio, 'externo' => $externo, 'descricao' => $descricao, 'criado' => $agora,
+                'prioridade' => $prioridade, 'prevista' => $inicio, 'retorno' => $retorno . ' 00:00:00',
+                'externo' => $externo, 'descricao' => $descricao, 'criado' => $agora,
             ]);
             $id = (int) $pdo->lastInsertId();
 
@@ -238,8 +249,10 @@ final class Manutencao extends Modelo
     /**
      * Começa o serviço: status EM_ANDAMENTO e o contêiner passa para MANUTENCAO.
      *
-     * Ao iniciar, a agenda da manutenção passa a bloquear o contêiner por prazo indeterminado.
-     * Por isso o início é RECUSADO quando o contêiner tem locação ou reserva de agora em diante
+     * Ao iniciar, a agenda da manutenção bloqueia o contêiner de agora até o fim do dia da previsão
+     * de retorno (manutenção antiga, sem previsão: prazo indeterminado). Se a previsão vencer sem
+     * conclusão, a disponibilidade continua tratando o contêiner como bloqueado (Disponibilidade::avaliar).
+     * O início é RECUSADO quando o contêiner tem locação ou reserva dentro desse período
      * (decisão de 16/11/2026 sobre o achado A04): o serviço fica para depois da devolução ou
      * vai para outro contêiner. Contêiner INATIVO (fora do estoque) também é recusado.
      */
@@ -262,21 +275,28 @@ final class Manutencao extends Modelo
 
             $agora = self::agora();
 
-            // Locação ou reserva de agora em diante = conflito com o bloqueio indeterminado da manutenção.
+            // Fim do bloqueio: dia seguinte à previsão de retorno (00:00). Sem previsão (manutenção antiga),
+            // prazo indeterminado. Se a previsão já passou, bloqueia pelo menos até o fim de hoje.
+            $fimBloqueio = $m['previsao_retorno'] !== null
+                ? date('Y-m-d 00:00:00', strtotime(substr((string) $m['previsao_retorno'], 0, 10) . ' +1 day'))
+                : UnidadeFisica::FIM_INDETERMINADO;
+            $fimBloqueio = max($fimBloqueio, date('Y-m-d 00:00:00', strtotime(self::hoje() . ' +1 day')));
+
+            // Locação ou reserva dentro do período da manutenção = conflito.
             $conflito = $pdo->prepare(
                 "SELECT c.numero_contrato, c.id AS contrato_id, a.inicio
                    FROM agenda_unidades a
                    JOIN contrato_itens i ON i.id = a.contrato_item_id
                    JOIN contratos c ON c.id = i.contrato_id
-                  WHERE a.unidade_id = :unidade AND a.status IN ('RESERVADA', 'EM_USO') AND a.fim > :agora
+                  WHERE a.unidade_id = :unidade AND a.status IN ('RESERVADA', 'EM_USO') AND a.fim > :agora AND a.inicio < :fim
                   ORDER BY a.inicio LIMIT 1"
             );
-            $conflito->execute(['unidade' => $m['unidade_id'], 'agora' => $agora]);
+            $conflito->execute(['unidade' => $m['unidade_id'], 'agora' => $agora, 'fim' => $fimBloqueio]);
             $reserva = $conflito->fetch();
             if ($reserva) {
                 $contrato = $reserva['numero_contrato'] ?: 'Rascunho #' . $reserva['contrato_id'];
                 throw new ErroValidacao(sprintf(
-                    'O contêiner %s está reservado para o contrato %s a partir de %s. A manutenção em andamento bloquearia essa locação: faça o serviço depois da devolução ou agende-o em outro contêiner.',
+                    'O contêiner %s está reservado para o contrato %s a partir de %s, antes da previsão de retorno da manutenção. Faça o serviço depois da devolução ou agende-o em outro contêiner.',
                     $unidade['codigo'], $contrato, date('d/m/Y', strtotime($reserva['inicio']))
                 ), [], 409);
             }
@@ -284,9 +304,9 @@ final class Manutencao extends Modelo
                 ->execute(['agora' => $agora, 'id' => $id]);
             $pdo->prepare("UPDATE unidades_fisicas SET estado_operacional = 'MANUTENCAO' WHERE id = :id")
                 ->execute(['id' => $m['unidade_id']]);
-            // Enquanto não termina, a agenda bloqueia o contêiner de agora em diante.
+            // A agenda passa a bloquear o contêiner de agora até a previsão de retorno.
             $pdo->prepare('UPDATE agenda_unidades SET inicio = LEAST(inicio, :agora), fim = :fim WHERE manutencao_id = :id')
-                ->execute(['agora' => $agora, 'fim' => UnidadeFisica::FIM_INDETERMINADO, 'id' => $id]);
+                ->execute(['agora' => $agora, 'fim' => $fimBloqueio, 'id' => $id]);
 
             self::auditar($usuarioId, 'manutencoes', $id, 'INICIAR');
         });
@@ -341,7 +361,7 @@ final class Manutencao extends Modelo
     /** Lê a manutenção travando a linha e confere se o status atual permite a ação. */
     private static function bloquear(int $id, array $statusPermitidos): array
     {
-        $consulta = self::pdo()->prepare('SELECT id, unidade_id, status FROM manutencoes WHERE id = :id FOR UPDATE');
+        $consulta = self::pdo()->prepare('SELECT id, unidade_id, status, previsao_retorno FROM manutencoes WHERE id = :id FOR UPDATE');
         $consulta->execute(['id' => $id]);
         $m = $consulta->fetch();
 
@@ -392,6 +412,9 @@ final class Manutencao extends Modelo
         // Agendada com data prevista anterior a hoje: a tela marca como atrasada.
         $m['atrasada']               = $m['status'] === 'AGENDADA' && $m['data_prevista'] !== null
                                        && substr((string) $m['data_prevista'], 0, 10) < self::hoje();
+        // Em andamento e a previsão de retorno já passou: a tela mostra "Retorno atrasado".
+        $m['retorno_atrasado']       = $m['status'] === 'EM_ANDAMENTO' && $m['previsao_retorno'] !== null
+                                       && substr((string) $m['previsao_retorno'], 0, 10) < self::hoje();
         $m['status']                 = self::STATUS_TELA[$m['status']] ?? $m['status'];
         $m['custo']                  = $m['custo'] !== null ? (float) $m['custo'] : null;
 

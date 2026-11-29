@@ -316,7 +316,8 @@ CREATE TABLE manutencoes (
   tipo                    VARCHAR(100),
   prioridade              ENUM('BAIXA','MEDIA','ALTA','URGENTE'),                    -- ENUM proposto
   status                  ENUM('AGENDADA','EM_ANDAMENTO','CONCLUIDA','CANCELADA'),   -- ENUM proposto
-  data_prevista           DATETIME,
+  data_prevista           DATETIME,         -- saída prevista do contêiner para a manutenção
+  previsao_retorno        DATETIME,         -- dia previsto para o contêiner voltar ao pátio (bloqueado até o fim desse dia)
   iniciada_em             DATETIME,
   concluida_em            DATETIME,
   responsavel_externo     VARCHAR(150),     -- empresa ou pessoa de fora que fez o serviço
@@ -325,6 +326,7 @@ CREATE TABLE manutencoes (
   criado_em               DATETIME,
   CHECK (custo >= 0),
   CHECK (concluida_em >= iniciada_em),      -- não pode terminar antes de começar
+  CHECK (previsao_retorno >= data_prevista), -- não pode voltar antes de sair
   FOREIGN KEY (unidade_id) REFERENCES unidades_fisicas(id),
   FOREIGN KEY (responsavel_usuario_id) REFERENCES usuarios(id),
   FOREIGN KEY (criado_por) REFERENCES usuarios(id)

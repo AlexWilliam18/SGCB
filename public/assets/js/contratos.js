@@ -19,6 +19,7 @@
     FINALIZADO: { texto: 'Finalizado', classe: 'finished' },
     CANCELADO: { texto: 'Cancelado', classe: 'canceled' },
   };
+  // SEMANAL continua aqui só para exibir contratos antigos; contrato novo não oferece mais essa opção.
   const PERIODICIDADE = { DIARIA: 'Diária', SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal' };
 
   // Filtros atuais; começam com o que estiver na URL (ex.: ao recarregar a página).

@@ -76,7 +76,7 @@
     margin-top: 16px
 }
 
-/* 2ª linha: data prevista e responsável (3 colunas, a última livre) */
+/* 2ª linha: saída, previsão de retorno e responsável (3 colunas) */
 .maintenance-second-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

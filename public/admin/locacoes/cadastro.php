@@ -104,7 +104,7 @@ require __DIR__ . '/../../../includes/head.php';
               <label class="contract-field">Prazo da locação<select name="term"><option value="DETERMINADO">Determinado</option><option value="INDETERMINADO">Indeterminado</option></select></label>
               <label class="contract-field">Data inicial *<input name="start" type="date" required></label>
               <label class="contract-field"><span id="end-label">Data final *</span><input name="end" type="date" required aria-describedby="end-help"></label>
-              <label class="contract-field">Periodicidade *<select name="billing" required><option value="DIARIA">Diária</option><option value="SEMANAL">Semanal</option><option value="QUINZENAL">Quinzenal</option><option value="MENSAL" selected>Mensal</option></select></label>
+              <label class="contract-field">Periodicidade *<select name="billing" required><option value="DIARIA">Diária</option><option value="QUINZENAL">Quinzenal</option><option value="MENSAL" selected>Mensal</option></select></label>
               <label class="contract-field">Status inicial<select name="status"><option value="ATIVO">Ativo (reserva os contêineres)</option><option value="RASCUNHO">Rascunho</option></select></label>
             </div>
             <p class="field-hint" id="end-help">Os números do contrato e da locação são gerados pelo sistema ao gerar o contrato. A data final é obrigatória no prazo determinado.</p>
