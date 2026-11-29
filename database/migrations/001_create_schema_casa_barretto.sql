@@ -303,8 +303,13 @@ CREATE TABLE unidades_fisicas (
   localidade          VARCHAR(200),         -- onde o container está agora
   ultima_vistoria_em  DATETIME,
   observacoes         TEXT,
+  fornecedor_id       BIGINT UNSIGNED,      -- de quem este contêiner foi comprado (pessoas FORNECEDOR/AMBOS)
+  valor_compra        DECIMAL(14,2),        -- quanto foi pago por este contêiner
+  data_compra         DATE,                 -- quando foi comprado (opcional)
   criado_em           DATETIME,
-  FOREIGN KEY (produto_id) REFERENCES produtos(id)
+  CHECK (valor_compra >= 0),
+  FOREIGN KEY (produto_id) REFERENCES produtos(id),
+  FOREIGN KEY (fornecedor_id) REFERENCES pessoas(id)
 );
 
 -- Manutenções de um container (preventiva, corretiva...).

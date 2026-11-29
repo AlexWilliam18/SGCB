@@ -21,20 +21,22 @@ final class UnidadeFisica extends Modelo
     /**
      * Cria $quantidade unidades para o produto, com códigos sequenciais "<código do produto>-001".
      * Usado no cadastro do produto e quando o estoque aumenta.
+     * $fornecedorId / $valorCompra / $dataCompra: origem de cada contêiner criado (de quem foi comprado,
+     * quanto custou e quando; a data é opcional).
      *
      * @return int quantidade criada.
      */
-    public static function gerarUnidades(int $produtoId, string $codigoProduto, int $quantidade, string $estado = 'DISPONIVEL', ?string $localidade = null): int
+    public static function gerarUnidades(int $produtoId, string $codigoProduto, int $quantidade, string $estado = 'DISPONIVEL', ?string $localidade = null, ?int $fornecedorId = null, ?string $valorCompra = null, ?string $dataCompra = null): int
     {
         if (!in_array($estado, ['DISPONIVEL', 'MANUTENCAO', 'INATIVA'], true)) {
             throw new ErroValidacao('Estado inicial inválido.', ['estado_operacional' => 'Estado inicial inválido.']);
         }
 
-        return self::transacao(static function (PDO $pdo) use ($produtoId, $codigoProduto, $quantidade, $estado, $localidade): int {
+        return self::transacao(static function (PDO $pdo) use ($produtoId, $codigoProduto, $quantidade, $estado, $localidade, $fornecedorId, $valorCompra, $dataCompra): int {
             $existe = $pdo->prepare('SELECT 1 FROM unidades_fisicas WHERE codigo = :codigo');
             $insere = $pdo->prepare(
-                'INSERT INTO unidades_fisicas (produto_id, codigo, estado_operacional, localidade, criado_em)
-                 VALUES (:produto, :codigo, :estado, :localidade, :criado)'
+                'INSERT INTO unidades_fisicas (produto_id, codigo, estado_operacional, localidade, fornecedor_id, valor_compra, data_compra, criado_em)
+                 VALUES (:produto, :codigo, :estado, :localidade, :fornecedor, :valor, :data_compra, :criado)'
             );
 
             // Continua a numeração das unidades que o produto já tem, pulando códigos ocupados.
@@ -52,7 +54,7 @@ final class UnidadeFisica extends Modelo
 
                 $insere->execute([
                     'produto' => $produtoId, 'codigo' => $codigo, 'estado' => $estado,
-                    'localidade' => $localidade, 'criado' => $agora,
+                    'localidade' => $localidade, 'fornecedor' => $fornecedorId, 'valor' => $valorCompra, 'data_compra' => $dataCompra, 'criado' => $agora,
                 ]);
             }
 

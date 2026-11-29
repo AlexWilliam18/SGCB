@@ -263,6 +263,17 @@ INSERT INTO unidades_fisicas (produto_id, codigo, estado_operacional, localidade
   (@c300, 'CB-C-008', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
   (@c300, 'CB-C-009', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY);
 
+-- Origem de cada contêiner (fornecedor e valor pago). Os primeiros vieram da MCB Contêineres pelo
+-- valor do bem do produto (sem data de compra, que é opcional); o lote de 120 dias atrás veio da
+-- Frio Vale, com outro preço, comprado 5 dias antes de entrar no estoque.
+UPDATE unidades_fisicas u
+  JOIN produtos p ON p.id = u.produto_id
+   SET u.fornecedor_id = p.fornecedor_id, u.valor_compra = p.valor_total_bem
+ WHERE p.id IN (@c200, @c250, @c300);
+UPDATE unidades_fisicas SET fornecedor_id = @forn_frio, valor_compra = 22500, data_compra = @hoje - INTERVAL 125 DAY WHERE codigo IN ('CB-A-008', 'CB-A-009', 'CB-A-010', 'CB-A-011', 'CB-A-012');
+UPDATE unidades_fisicas SET fornecedor_id = @forn_frio, valor_compra = 36000, data_compra = @hoje - INTERVAL 125 DAY WHERE codigo IN ('CB-B-007', 'CB-B-008', 'CB-B-009', 'CB-B-010');
+UPDATE unidades_fisicas SET fornecedor_id = @forn_frio, valor_compra = 49500, data_compra = @hoje - INTERVAL 125 DAY WHERE codigo IN ('CB-C-007', 'CB-C-008', 'CB-C-009');
+
 
 -- =============================================================================
 -- 6. CONTRATOS, ITENS, AGENDA DOS CONTÊINERES, PARCELAS E PAGAMENTOS

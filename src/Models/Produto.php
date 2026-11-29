@@ -142,11 +142,53 @@ final class Produto extends Modelo
         $p['valor_total_bem'] = $p['valor_total_bem'] !== null ? (float) $p['valor_total_bem'] : null;
         $p['reservado']       = (int) $reservas->fetchColumn();
         $p['precos']          = self::listarPrecos($id);
+        $p['origens']         = self::listarOrigens($id);
 
         return $p;
     }
 
     /** Preços do produto na ordem diária → mensal: [{ periodicidade, valor }]. */
+    /**
+     * Origem dos contêineres do produto, agrupada por entrada: data em que entraram, data da compra (se
+     * informada), fornecedor e valor pago por contêiner, com quantos foram comprados e quantos ainda estão ativos (não inativos).
+     * Ex.: 7 da MCB Contêineres por R$ 24.000,00 e 5 da Frio Vale por R$ 22.500,00.
+     *
+     * @return array<int, array{entrada: string, data_compra: ?string, fornecedor: ?string, valor_compra: ?float, quantidade: int, ativas: int}>
+     */
+    public static function listarOrigens(int $produtoId): array
+    {
+        $consulta = self::pdo()->prepare(
+            "SELECT DATE(u.criado_em) AS entrada, u.data_compra, COALESCE(NULLIF(f.nome_fantasia, ''), f.nome_razao_social) AS fornecedor,
+                    u.valor_compra, COUNT(*) AS quantidade, SUM(u.estado_operacional <> 'INATIVA') AS ativas
+               FROM unidades_fisicas u
+               LEFT JOIN pessoas f ON f.id = u.fornecedor_id
+              WHERE u.produto_id = :id
+              GROUP BY DATE(u.criado_em), u.data_compra, u.fornecedor_id, fornecedor, u.valor_compra
+              ORDER BY entrada, fornecedor"
+        );
+        $consulta->execute(['id' => $produtoId]);
+
+        return array_map(static fn (array $o): array => [
+            'entrada'      => $o['entrada'],
+            'data_compra'  => $o['data_compra'],
+            'fornecedor'   => $o['fornecedor'],
+            'valor_compra' => $o['valor_compra'] !== null ? (float) $o['valor_compra'] : null,
+            'quantidade'   => (int) $o['quantidade'],
+            'ativas'       => (int) $o['ativas'],
+        ], $consulta->fetchAll());
+    }
+
+    /** Data da compra (opcional, AAAA-MM-DD): em branco = não informada; não pode ser depois de hoje. */
+    private static function dataCompra(array $dados, array &$erros): ?string
+    {
+        $data = self::campoData($dados, 'data_compra', $erros);
+        if ($data !== null && $data > self::hoje()) {
+            $erros['data_compra'] = 'A data da compra não pode ser depois de hoje.';
+        }
+
+        return $data;
+    }
+
     public static function listarPrecos(int $produtoId): array
     {
         $consulta = self::pdo()->prepare(
@@ -185,7 +227,14 @@ final class Produto extends Modelo
     /** Opções do cadastro de produto: todas as categorias (inativas aparecem desabilitadas) e fornecedores ativos. */
     public static function opcoes(): array
     {
-        return ['categorias' => Categoria::listar(), 'fornecedores' => Cliente::listarFornecedores()];
+        // modelos: produtos ativos, para o "Novo produto" dar entrada em um modelo que já existe (ex.: CB-A).
+        $modelos = self::pdo()->query('SELECT id, codigo, nome FROM produtos WHERE ativo = 1 ORDER BY codigo')->fetchAll();
+
+        return [
+            'categorias'   => Categoria::listar(),
+            'fornecedores' => Cliente::listarFornecedores(),
+            'modelos'      => array_map(static fn (array $m): array => ['id' => (int) $m['id'], 'codigo' => $m['codigo'], 'nome' => $m['nome']], $modelos),
+        ];
     }
 
     /**
@@ -194,7 +243,7 @@ final class Produto extends Modelo
      *
      * Campos: categoria_id, fornecedor_id, codigo, nome, descricao, valor_total_bem,
      * diaria, quinzenal, mensal, quantidade, estado_operacional,
-     * limite_inicial, limite_maximo, maximo_estoque (0 = sem limite) e localidade (opcional).
+     * limite_inicial, limite_maximo, maximo_estoque (0 = sem limite), localidade e data_compra (opcionais).
      *
      * @return array{id: int, nome: string, unidades_criadas: int}
      */
@@ -207,13 +256,14 @@ final class Produto extends Modelo
         $quantidade = self::campoInteiro($dados, 'quantidade', $erros, true, 1, 1000);
         $estado     = self::campoOpcao($dados, 'estado_operacional', ['DISPONIVEL', 'MANUTENCAO', 'INATIVA'], $erros) ?? 'DISPONIVEL';
         $localidade = self::campoTexto($dados, 'localidade', 200, $erros);
+        $dataCompra = self::dataCompra($dados, $erros);
         if ($quantidade !== null && $campos['maximo_estoque'] && $quantidade > $campos['maximo_estoque']) {
             $erros['maximo_estoque'] = 'O máximo de estoque deve comportar os limites e a quantidade inicial.';
         }
         self::lancarSeErros($erros);
         self::exigirCodigoLivre($campos['codigo']);
 
-        return self::transacao(static function (PDO $pdo) use ($campos, $precos, $quantidade, $estado, $localidade, $usuarioId): array {
+        return self::transacao(static function (PDO $pdo) use ($campos, $precos, $quantidade, $estado, $localidade, $dataCompra, $usuarioId): array {
             $colunas = array_keys($campos);
             $pdo->prepare(
                 'INSERT INTO produtos (' . implode(', ', $colunas) . ', criado_por, ativo, criado_em)
@@ -222,7 +272,8 @@ final class Produto extends Modelo
             $id = (int) $pdo->lastInsertId();
 
             self::gravarPrecos($id, $precos);
-            $criadas = UnidadeFisica::gerarUnidades($id, $campos['codigo'], $quantidade, $estado, $localidade);
+            // Origem dos contêineres iniciais: o fornecedor e o valor do bem informados no cadastro.
+            $criadas = UnidadeFisica::gerarUnidades($id, $campos['codigo'], $quantidade, $estado, $localidade, $campos['fornecedor_id'], $campos['valor_total_bem'], $dataCompra);
 
             self::auditar($usuarioId, 'produtos', $id, 'CRIAR', [
                 'codigo' => $campos['codigo'], 'precos' => $precos, 'unidades_criadas' => $criadas,
@@ -260,13 +311,40 @@ final class Produto extends Modelo
     /**
      * Aumenta ou diminui o estoque (método atualizarQuantidade do diagrama).
      * Positivo: cria unidades novas. Negativo: inativa unidades disponíveis e sem reservas futuras.
+     * Na entrada, $origem traz fornecedor_id (pessoa FORNECEDOR ou AMBOS, ativa) e valor_compra (valor pago
+     * por contêiner), obrigatórios: o mesmo modelo pode vir de fornecedores diferentes, por preços diferentes.
+     * Opcionais na entrada: data_compra (AAAA-MM-DD), estado_operacional (padrão DISPONIVEL) e localidade.
      *
      * @return int quantidade de unidades afetadas.
      */
-    public static function atualizarQuantidade(int $produtoId, int $quantidade, int $usuarioId): int
+    public static function atualizarQuantidade(int $produtoId, int $quantidade, int $usuarioId, array $origem = []): int
     {
         if ($quantidade === 0) {
             return 0;
+        }
+        $fornecedorId = null;
+        $valorCompra  = null;
+        $dataCompra   = null;
+        $estado       = 'DISPONIVEL';
+        $localidade   = null;
+        if ($quantidade > 0) {
+            $erros        = [];
+            $dataCompra   = self::dataCompra($origem, $erros);
+            $estado       = self::campoOpcao($origem, 'estado_operacional', ['DISPONIVEL', 'MANUTENCAO', 'INATIVA'], $erros) ?? 'DISPONIVEL';
+            $localidade   = self::campoTexto($origem, 'localidade', 200, $erros);
+            $fornecedorId = self::campoInteiro($origem, 'fornecedor_id', $erros, true, 1);
+            $valorCompra  = self::campoDecimal($origem, 'valor_compra', $erros, true);
+            if ($fornecedorId !== null) {
+                $consulta = self::pdo()->prepare("SELECT 1 FROM pessoas WHERE id = :id AND ativo = 1 AND tipo_cadastro IN ('FORNECEDOR', 'AMBOS')");
+                $consulta->execute(['id' => $fornecedorId]);
+                if ($consulta->fetchColumn() === false) {
+                    $erros['fornecedor_id'] = 'Selecione um fornecedor ativo.';
+                }
+            }
+            if ($valorCompra !== null && (float) $valorCompra <= 0) {
+                $erros['valor_compra'] = 'Informe o valor pago por contêiner.';
+            }
+            self::lancarSeErros($erros, 'Informe o fornecedor e o valor pago dos contêineres que entram.');
         }
         // Mesmo teto do cadastro (quantidade inicial de 1 a 1000): evita criar milhares de unidades por engano.
         if (abs($quantidade) > self::LIMITE_AJUSTE_ESTOQUE) {
@@ -276,7 +354,7 @@ final class Produto extends Modelo
             );
         }
 
-        return self::transacao(static function (PDO $pdo) use ($produtoId, $quantidade, $usuarioId): int {
+        return self::transacao(static function (PDO $pdo) use ($produtoId, $quantidade, $usuarioId, $fornecedorId, $valorCompra, $dataCompra, $estado, $localidade): int {
             // Trava o produto e as unidades ANTES de contar: dois ajustes ao mesmo tempo não passam
             // juntos do máximo de estoque, e uma reserva não entra no meio da retirada.
             $trava = $pdo->prepare('SELECT id FROM produtos WHERE id = :id FOR UPDATE');
@@ -293,7 +371,7 @@ final class Produto extends Modelo
                 if ($produto['maximo_estoque'] && $ativas + $quantidade > $produto['maximo_estoque']) {
                     throw new ErroValidacao("O máximo de estoque deste produto é {$produto['maximo_estoque']} unidade(s).", ['quantidade' => 'Acima do máximo de estoque.']);
                 }
-                $afetadas = UnidadeFisica::gerarUnidades($produto['id'], $produto['codigo'], $quantidade);
+                $afetadas = UnidadeFisica::gerarUnidades($produto['id'], $produto['codigo'], $quantidade, $estado, $localidade, $fornecedorId, $valorCompra, $dataCompra);
             } else {
                 // Só sai do estoque o que está no pátio e sem nenhuma reserva pela frente.
                 $livres =UnidadeFisica::livresNoPeriodo($produto['id'], self::agora(), UnidadeFisica::FIM_INDETERMINADO);
@@ -314,6 +392,7 @@ final class Produto extends Modelo
             // Auditoria com o antes e o depois das unidades ativas (rastreia quem mexeu no estoque).
             self::auditar($usuarioId, 'produtos', $produto['id'], 'ALTERAR_ESTOQUE', [
                 'quantidade' => $quantidade, 'ativas_antes' => $antes, 'ativas_depois' => $antes + ($quantidade > 0 ? $afetadas : -$afetadas),
+                'fornecedor_id' => $fornecedorId, 'valor_compra' => $valorCompra, 'data_compra' => $dataCompra,
             ]);
 
             return $afetadas;

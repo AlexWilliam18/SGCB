@@ -8,7 +8,7 @@
  *   POST api/produtos                  salvar (gera as unidades físicas)
  *   POST api/produtos/{id}             atualizar
  *   POST api/produtos/{id}/status      ativar ↔ inativar
- *   POST api/produtos/{id}/estoque     aumentar/diminuir unidades ({ "quantidade": 2 } ou -1)
+ *   POST api/produtos/{id}/estoque     aumentar/diminuir unidades ({ "quantidade": 2, "fornecedor_id": 7, "valor_compra": "22.500,00" } ou -1)
  */
 
 final class ProdutoController
@@ -99,11 +99,13 @@ final class ProdutoController
     public static function estoque(int $id): array
     {
         $usuario    = Api::permitir('produtos', 'editar');
-        $quantidade = filter_var(Api::dados()['quantidade'] ?? null, FILTER_VALIDATE_INT);
+        $dados      = Api::dados();
+        $quantidade = filter_var($dados['quantidade'] ?? null, FILTER_VALIDATE_INT);
         if ($quantidade === false || $quantidade === 0) {
             throw new ErroValidacao('Informe quantas unidades entram (positivo) ou saem (negativo).', ['quantidade' => 'Quantidade inválida.']);
         }
 
-        return ['afetadas' => Produto::atualizarQuantidade($id, $quantidade, $usuario['id'])] + Produto::buscarProduto($id);
+        // Na entrada (quantidade positiva) vão junto fornecedor_id e valor_compra (origem dos contêineres).
+        return ['afetadas' => Produto::atualizarQuantidade($id, $quantidade, $usuario['id'], $dados)] + Produto::buscarProduto($id);
     }
 }
