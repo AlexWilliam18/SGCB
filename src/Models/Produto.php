@@ -243,7 +243,7 @@ final class Produto extends Modelo
      *
      * Campos: categoria_id, fornecedor_id, codigo, nome, descricao, valor_total_bem,
      * diaria, quinzenal, mensal, quantidade, estado_operacional,
-     * limite_inicial, limite_maximo, maximo_estoque (0 = sem limite), localidade e data_compra (opcionais).
+     * limite_inicial, limite_maximo, maximo_estoque (0 = sem limite) e localidade (opcional).
      *
      * @return array{id: int, nome: string, unidades_criadas: int}
      */
