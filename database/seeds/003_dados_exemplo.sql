@@ -558,38 +558,41 @@ UPDATE preferencias_contrato
 -- 7. MANUTENÇÕES (com o período bloqueado na agenda do contêiner)
 -- =============================================================================
 
--- Em andamento: o contêiner fica em MANUTENCAO e bloqueado até a conclusão.
-INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, iniciada_em, descricao, criado_em)
+-- data_prevista = saída do contêiner; previsao_retorno = dia previsto para voltar ao pátio.
+-- Na agenda, o bloqueio vai da saída até o fim do dia do retorno (fim = retorno + 1 dia).
+
+-- Em andamento: saiu hoje, volta em 3 dias. O contêiner fica em MANUTENCAO até a conclusão.
+INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, previsao_retorno, iniciada_em, descricao, criado_em)
 VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-004'), @carla, @admin, 'Preventiva', 'ALTA', 'EM_ANDAMENTO',
-        TIMESTAMP(@hoje), TIMESTAMP(@hoje, '08:00:00'), 'Revisão da parte elétrica e do ar-condicionado.', TIMESTAMP(@hoje - INTERVAL 2 DAY, '14:00:00'));
+        TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 3 DAY), TIMESTAMP(@hoje, '08:00:00'), 'Revisão da parte elétrica e do ar-condicionado.', TIMESTAMP(@hoje - INTERVAL 2 DAY, '14:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-004'), @c250, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), '9999-12-31 00:00:00', 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-004'), @c250, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 4 DAY), 'MANUTENCAO');
 
--- Agendada para hoje, urgente.
-INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, descricao, criado_em)
+-- Agendada para hoje, urgente: sai hoje e volta em 2 dias.
+INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, previsao_retorno, descricao, criado_em)
 VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-003'), @rafael, @admin, 'Corretiva', 'URGENTE', 'AGENDADA',
-        TIMESTAMP(@hoje), 'Porta traseira emperrada; trocar dobradiças.', TIMESTAMP(@hoje - INTERVAL 1 DAY, '16:00:00'));
+        TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 2 DAY), 'Porta traseira emperrada; trocar dobradiças.', TIMESTAMP(@hoje - INTERVAL 1 DAY, '16:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-003'), @c300, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 1 DAY), 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-003'), @c300, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 3 DAY), 'MANUTENCAO');
 
--- Agendada para daqui a 5 dias.
-INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, descricao, criado_em)
+-- Agendada para daqui a 5 dias: sai no dia 5 e volta no dia 7.
+INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, previsao_retorno, descricao, criado_em)
 VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-007'), @carla, @admin, 'Limpeza', 'BAIXA', 'AGENDADA',
-        TIMESTAMP(@hoje + INTERVAL 5 DAY), 'Higienização completa antes da próxima locação.', NOW());
+        TIMESTAMP(@hoje + INTERVAL 5 DAY), TIMESTAMP(@hoje + INTERVAL 7 DAY), 'Higienização completa antes da próxima locação.', NOW());
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-007'), @c200, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje + INTERVAL 5 DAY), TIMESTAMP(@hoje + INTERVAL 6 DAY), 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-007'), @c200, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje + INTERVAL 5 DAY), TIMESTAMP(@hoje + INTERVAL 8 DAY), 'MANUTENCAO');
 
 -- Concluídas neste mês (contam em "Concluídas no mês"); a agenda termina na conclusão.
-INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, iniciada_em, concluida_em, descricao, custo, criado_em)
+INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, previsao_retorno, iniciada_em, concluida_em, descricao, custo, criado_em)
 VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-002'), @admin, @admin, 'Vistoria', 'MEDIA', 'CONCLUIDA',
-        TIMESTAMP(@hoje), TIMESTAMP(@hoje), NOW(), 'Vistoria de devolução.', 180, TIMESTAMP(@hoje - INTERVAL 3 DAY, '11:00:00'));
+        TIMESTAMP(@hoje), TIMESTAMP(@hoje), TIMESTAMP(@hoje), NOW(), 'Vistoria de devolução.', 180, TIMESTAMP(@hoje - INTERVAL 3 DAY, '11:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
 VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-002'), @c200, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), GREATEST(NOW(), TIMESTAMP(@hoje) + INTERVAL 1 SECOND), 'MANUTENCAO');
 
-INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, iniciada_em, concluida_em,
+INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, previsao_retorno, iniciada_em, concluida_em,
                          responsavel_externo, descricao, custo, criado_em)
 VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-005'), @rafael, @admin, 'Pintura', 'MEDIA', 'CONCLUIDA',
-        TIMESTAMP(@hoje), TIMESTAMP(@hoje), NOW(), 'Pinturas Vale LTDA', 'Pintura externa e tratamento de ferrugem.', 950,
+        TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 1 DAY), TIMESTAMP(@hoje), NOW(), 'Pinturas Vale LTDA', 'Pintura externa e tratamento de ferrugem.', 950,
         TIMESTAMP(@hoje - INTERVAL 5 DAY, '09:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
 VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-005'), @c300, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), GREATEST(NOW(), TIMESTAMP(@hoje) + INTERVAL 1 SECOND), 'MANUTENCAO');

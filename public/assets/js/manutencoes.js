@@ -114,7 +114,12 @@
         item.codigo,
         item.localidade || '—',
         // Agendada com a data prevista vencida aparece como "Atrasada" (a API manda atrasada = true).
-        item.atrasada ? badge('ATRASADA', { ATRASADA: 'Atrasada' }) : badge(item.status, statusLabels),
+        // Em andamento com a previsão de retorno vencida aparece como "Retorno atrasado" (retorno_atrasado = true).
+        item.atrasada
+          ? badge('ATRASADA', { ATRASADA: 'Atrasada' })
+          : item.retorno_atrasado
+            ? badge('ATRASADA', { ATRASADA: 'Retorno atrasado' })
+            : badge(item.status, statusLabels),
         badge(item.prioridade, priorityLabels, 'priority-'),
         dateLabel(item.ultima_vistoria_em),
       ].forEach(value => {
@@ -321,7 +326,8 @@
         ['Tipo', item.tipo],
         ['Status', statusLabels[item.status]],
         ['Prioridade', priorityLabels[item.prioridade]],
-        ['Data prevista', dateLabel(item.data_prevista)],
+        ['Saída prevista', dateLabel(item.data_prevista)],
+        ['Previsão de retorno', dateLabel(item.previsao_retorno) + (item.retorno_atrasado ? ' (atrasado)' : '')],
         ['Última vistoria', dateLabel(item.ultima_vistoria_em)],
         ['Iniciada em', dateLabel(item.iniciada_em)],
         ['Concluída em', dateLabel(item.concluida_em)],

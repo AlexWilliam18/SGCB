@@ -9,7 +9,8 @@
   // URL da listagem de manutenções, vinda do data-lista-url do <main>.
   const $ = id => document.getElementById(id),
     form = $('maintenance-form');
-  const fieldNames = ['unidade_id', 'tipo', 'prioridade', 'data_prevista', 'responsavel_usuario_id', 'descricao'];
+  // data_prevista = saída do contêiner; previsao_retorno = volta prevista ao pátio.
+  const fieldNames = ['unidade_id', 'tipo', 'prioridade', 'data_prevista', 'previsao_retorno', 'responsavel_usuario_id', 'descricao'];
   let ready = false, // opções carregadas e usuário responsável configurado
     busy = false, // salvamento em andamento
     dirty = false, // há dados digitados ainda não salvos
@@ -131,16 +132,16 @@
   });
   form.addEventListener('change', () => (dirty = true));
 
-  // Botão com o ícone de calendário: abre o seletor de data nativo (showPicker), quando existir.
-  $('choose-date').addEventListener('click', () => {
-    const input = $('data_prevista');
+  // Botões com o ícone de calendário: abrem o seletor de data nativo (showPicker) do campo indicado em data-date-input.
+  form.querySelectorAll('.choose-date').forEach(button => button.addEventListener('click', () => {
+    const input = $(button.dataset.dateInput);
     try {
       if (typeof input.showPicker === 'function') input.showPicker();
       else input.focus();
     } catch (_) {
       input.focus();
     }
-  });
+  }));
 
   // Validação no navegador; o back-end valida de novo.
   function validate() {
@@ -149,6 +150,10 @@
       if (!$(key).value) errors[key] = 'Selecione uma opção.';
     });
     if (!$('data_prevista').value || !$('data_prevista').validity.valid) errors.data_prevista = 'Informe uma data válida.';
+    if (!$('previsao_retorno').value || !$('previsao_retorno').validity.valid) errors.previsao_retorno = 'Informe uma data válida.';
+    // Datas no formato AAAA-MM-DD podem ser comparadas como texto.
+    else if ($('data_prevista').value && $('previsao_retorno').value < $('data_prevista').value)
+      errors.previsao_retorno = 'O retorno não pode ser antes da saída.';
     if ($('descricao').value.length > 5000) errors.descricao = 'Use até 5.000 caracteres.';
     return errors;
   }
