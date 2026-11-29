@@ -93,7 +93,7 @@
       if (!['unidades', 'responsaveis', 'tipos', 'prioridades'].every(key => Array.isArray(data[key])) || !data.csrf_token)
         throw Error();
       if (current !== optionsRequest) return;
-      // Contêiner: "CM-001 — Contêiner Escritório 20 pés". A API só manda os disponíveis, então não mostra o estado.
+      // Contêiner: "CB-B-004 — Contêiner Modelo B (2,50 m)". A API só manda os disponíveis, então não mostra o estado.
       fillSelect('unidade_id', data.unidades, 'Selecione o Contêiner', item => `${item.codigo} — ${item.produto}`);
       fillSelect('responsavel_usuario_id', data.responsaveis, 'Selecione o responsável', item => item.nome);
       fillSelect('tipo', data.tipos, 'Selecione o Tipo', item => item.nome, 'valor');
