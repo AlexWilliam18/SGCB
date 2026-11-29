@@ -3,7 +3,7 @@
 -- (dashboard, clientes, produtos, manutenções e financeiro com informações).
 --
 -- Insere: 2 usuários operadores, 1 categoria, 2 fornecedores, 8 clientes, 3 produtos
--- (contêineres de 2,00 m, 2,50 m e 3,00 m; 19 unidades), 12 contratos (ativos, reservado, finalizados, cancelado e rascunho),
+-- (Modelos A, B e C de 2,00 m, 2,50 m e 3,00 m; 31 contêineres), 11 contratos (ativos, reservado, finalizados e cancelado),
 -- parcelas e pagamentos em várias formas e 5 manutenções.
 --
 -- As datas são relativas ao dia em que o script roda (CURDATE()): sempre haverá contratos
@@ -201,50 +201,67 @@ VALUES (@cli_carlos, '12327000', 'Av. Brasil', '1800', 'Jardim Paraíba', 'Jacar
 
 -- =============================================================================
 -- 5. PRODUTOS, PREÇOS E CONTÊINERES (unidades físicas)
--- Padrão de tamanhos da empresa: contêineres de 2,00 m, 2,50 m e 3,00 m.
+-- Padrão da empresa: 3 modelos de contêiner, um por comprimento.
+-- Largura (1,50 m) e altura (2,20 m) são iguais em todos; só o comprimento muda.
+--   Modelo A = 2,00 m (código CB-A) | Modelo B = 2,50 m (CB-B) | Modelo C = 3,00 m (CB-C)
+-- Cada contêiner físico recebe o código do modelo + sequência: CB-A-001, CB-A-002...
+-- O uso do contêiner (escritório, almoxarifado, vestiário...) não é produto: vai no contrato.
 -- O estado de cada contêiner já é o final, depois dos contratos e manutenções abaixo.
 -- =============================================================================
 
 INSERT INTO produtos (categoria_id, fornecedor_id, criado_por, codigo, nome, descricao, valor_total_bem, limite_inicial, limite_maximo, maximo_estoque, ativo, criado_em)
-VALUES (@cat_cont, @forn_mcb, @admin, 'CB-200', 'Contêiner 2,00 m',
-        'Contêiner de 2,00 m com instalação elétrica, iluminação e porta com fechadura.', 24000, 1, 10, 14, TRUE, @hoje - INTERVAL 300 DAY);
+VALUES (@cat_cont, @forn_mcb, @admin, 'CB-A', 'Contêiner Modelo A (2,00 m)',
+        'Modelo A: contêiner de 2,00 m de comprimento, 1,50 m de largura e 2,20 m de altura, com instalação elétrica, iluminação e porta com fechadura. O uso (escritório, almoxarifado, vestiário...) é definido no contrato.', 24000, 1, 10, 14, TRUE, @hoje - INTERVAL 300 DAY);
 SET @c200 = LAST_INSERT_ID();
 INSERT INTO precos_produto (produto_id, periodicidade, valor) VALUES (@c200, 'DIARIA', 80), (@c200, 'SEMANAL', 450), (@c200, 'QUINZENAL', 850), (@c200, 'MENSAL', 1600);
 
 INSERT INTO produtos (categoria_id, fornecedor_id, criado_por, codigo, nome, descricao, valor_total_bem, limite_inicial, limite_maximo, maximo_estoque, ativo, criado_em)
-VALUES (@cat_cont, @forn_mcb, @admin, 'CB-250', 'Contêiner 2,50 m',
-        'Contêiner de 2,50 m com instalação elétrica, iluminação e porta com fechadura.', 38000, 1, 10, 16, TRUE, @hoje - INTERVAL 300 DAY);
+VALUES (@cat_cont, @forn_mcb, @admin, 'CB-B', 'Contêiner Modelo B (2,50 m)',
+        'Modelo B: contêiner de 2,50 m de comprimento, 1,50 m de largura e 2,20 m de altura, com instalação elétrica, iluminação e porta com fechadura. O uso (escritório, almoxarifado, vestiário...) é definido no contrato.', 38000, 1, 10, 16, TRUE, @hoje - INTERVAL 300 DAY);
 SET @c250 = LAST_INSERT_ID();
 INSERT INTO precos_produto (produto_id, periodicidade, valor) VALUES (@c250, 'DIARIA', 120), (@c250, 'SEMANAL', 700), (@c250, 'QUINZENAL', 1300), (@c250, 'MENSAL', 2400);
 
 INSERT INTO produtos (categoria_id, fornecedor_id, criado_por, codigo, nome, descricao, valor_total_bem, limite_inicial, limite_maximo, maximo_estoque, ativo, criado_em)
-VALUES (@cat_cont, @forn_mcb, @admin, 'CB-300', 'Contêiner 3,00 m',
-        'Contêiner de 3,00 m com instalação elétrica, iluminação e porta com fechadura.', 52000, 1, 8, 14, TRUE, @hoje - INTERVAL 300 DAY);
+VALUES (@cat_cont, @forn_mcb, @admin, 'CB-C', 'Contêiner Modelo C (3,00 m)',
+        'Modelo C: contêiner de 3,00 m de comprimento, 1,50 m de largura e 2,20 m de altura, com instalação elétrica, iluminação e porta com fechadura. O uso (escritório, almoxarifado, vestiário...) é definido no contrato.', 52000, 1, 8, 14, TRUE, @hoje - INTERVAL 300 DAY);
 SET @c300 = LAST_INSERT_ID();
 INSERT INTO precos_produto (produto_id, periodicidade, valor) VALUES (@c300, 'DIARIA', 150), (@c300, 'SEMANAL', 900), (@c300, 'QUINZENAL', 1700), (@c300, 'MENSAL', 3200);
 
--- 19 contêineres (7 de 2,00 m, 6 de 2,50 m e 6 de 3,00 m).
+-- 31 contêineres (12 do Modelo A, 10 do Modelo B e 9 do Modelo C).
 -- LOCADA = em contrato em andamento; MANUTENCAO = manutenção em andamento.
 INSERT INTO unidades_fisicas (produto_id, codigo, estado_operacional, localidade, ultima_vistoria_em, criado_em) VALUES
-  (@c200, 'CB-200-001', 'LOCADA',     'São José dos Campos',                             NULL, @hoje - INTERVAL 300 DAY),
-  (@c200, 'CB-200-002', 'DISPONIVEL', 'Pátio Jacareí',                                   NOW(), @hoje - INTERVAL 300 DAY),
-  (@c200, 'CB-200-003', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
-  (@c200, 'CB-200-004', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
-  (@c200, 'CB-200-005', 'LOCADA',     'Obra Residencial Aquarius - São José dos Campos', NULL, @hoje - INTERVAL 300 DAY),
-  (@c200, 'CB-200-006', 'LOCADA',     'Taubaté',                                         NULL, @hoje - INTERVAL 300 DAY),
-  (@c200, 'CB-200-007', 'DISPONIVEL', 'Pátio São José dos Campos',                       NULL, @hoje - INTERVAL 300 DAY),
-  (@c250, 'CB-250-001', 'LOCADA',     'Obra Residencial Aquarius - São José dos Campos', NULL, @hoje - INTERVAL 300 DAY),
-  (@c250, 'CB-250-002', 'LOCADA',     'Obra Residencial Aquarius - São José dos Campos', NULL, @hoje - INTERVAL 300 DAY),
-  (@c250, 'CB-250-003', 'LOCADA',     'Taubaté',                                         NULL, @hoje - INTERVAL 300 DAY),
-  (@c250, 'CB-250-004', 'MANUTENCAO', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
-  (@c250, 'CB-250-005', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
-  (@c250, 'CB-250-006', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
-  (@c300, 'CB-300-001', 'LOCADA',     'Pedreira Serra Azul - Jacareí',                   NULL, @hoje - INTERVAL 300 DAY),
-  (@c300, 'CB-300-002', 'LOCADA',     'Pedreira Serra Azul - Jacareí',                   NULL, @hoje - INTERVAL 300 DAY),
-  (@c300, 'CB-300-003', 'DISPONIVEL', 'Pátio São José dos Campos',                       NULL, @hoje - INTERVAL 300 DAY),
-  (@c300, 'CB-300-004', 'DISPONIVEL', 'Pátio São José dos Campos',                       NULL, @hoje - INTERVAL 300 DAY),
-  (@c300, 'CB-300-005', 'DISPONIVEL', 'Pátio Jacareí',                                   NOW(), @hoje - INTERVAL 300 DAY),
-  (@c300, 'CB-300-006', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY);
+  (@c200, 'CB-A-001', 'LOCADA',     'São José dos Campos',                             NULL, @hoje - INTERVAL 300 DAY),
+  (@c200, 'CB-A-002', 'DISPONIVEL', 'Pátio Jacareí',                                   NOW(), @hoje - INTERVAL 300 DAY),
+  (@c200, 'CB-A-003', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
+  (@c200, 'CB-A-004', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
+  (@c200, 'CB-A-005', 'LOCADA',     'Obra Residencial Aquarius - São José dos Campos', NULL, @hoje - INTERVAL 300 DAY),
+  (@c200, 'CB-A-006', 'LOCADA',     'Taubaté',                                         NULL, @hoje - INTERVAL 300 DAY),
+  (@c200, 'CB-A-007', 'DISPONIVEL', 'Pátio São José dos Campos',                       NULL, @hoje - INTERVAL 300 DAY),
+  (@c250, 'CB-B-001', 'LOCADA',     'Obra Residencial Aquarius - São José dos Campos', NULL, @hoje - INTERVAL 300 DAY),
+  (@c250, 'CB-B-002', 'LOCADA',     'Obra Residencial Aquarius - São José dos Campos', NULL, @hoje - INTERVAL 300 DAY),
+  (@c250, 'CB-B-003', 'LOCADA',     'Taubaté',                                         NULL, @hoje - INTERVAL 300 DAY),
+  (@c250, 'CB-B-004', 'MANUTENCAO', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
+  (@c250, 'CB-B-005', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
+  (@c250, 'CB-B-006', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
+  (@c300, 'CB-C-001', 'LOCADA',     'Pedreira Serra Azul - Jacareí',                   NULL, @hoje - INTERVAL 300 DAY),
+  (@c300, 'CB-C-002', 'LOCADA',     'Pedreira Serra Azul - Jacareí',                   NULL, @hoje - INTERVAL 300 DAY),
+  (@c300, 'CB-C-003', 'DISPONIVEL', 'Pátio São José dos Campos',                       NULL, @hoje - INTERVAL 300 DAY),
+  (@c300, 'CB-C-004', 'DISPONIVEL', 'Pátio São José dos Campos',                       NULL, @hoje - INTERVAL 300 DAY),
+  (@c300, 'CB-C-005', 'DISPONIVEL', 'Pátio Jacareí',                                   NOW(), @hoje - INTERVAL 300 DAY),
+  (@c300, 'CB-C-006', 'DISPONIVEL', 'Pátio Jacareí',                                   NULL, @hoje - INTERVAL 300 DAY),
+  -- Lote comprado depois (120 dias atrás): mais 5 do Modelo A, 4 do B e 3 do C, todos no pátio.
+  (@c200, 'CB-A-008', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
+  (@c200, 'CB-A-009', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
+  (@c200, 'CB-A-010', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
+  (@c200, 'CB-A-011', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
+  (@c200, 'CB-A-012', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
+  (@c250, 'CB-B-007', 'DISPONIVEL', 'Pátio São José dos Campos',                    NULL, @hoje - INTERVAL 120 DAY),
+  (@c250, 'CB-B-008', 'DISPONIVEL', 'Pátio São José dos Campos',                    NULL, @hoje - INTERVAL 120 DAY),
+  (@c250, 'CB-B-009', 'DISPONIVEL', 'Pátio São José dos Campos',                    NULL, @hoje - INTERVAL 120 DAY),
+  (@c250, 'CB-B-010', 'DISPONIVEL', 'Pátio São José dos Campos',                    NULL, @hoje - INTERVAL 120 DAY),
+  (@c300, 'CB-C-007', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
+  (@c300, 'CB-C-008', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY),
+  (@c300, 'CB-C-009', 'DISPONIVEL', 'Pátio Jacareí',                                 NULL, @hoje - INTERVAL 120 DAY);
 
 
 -- =============================================================================
@@ -266,11 +283,11 @@ VALUES (@emp, @cli_mineracao, @vista, @admin, 'LOC-000001', 'CT-000001', @hoje -
         @snap_empresa, TIMESTAMP(@hoje - INTERVAL 240 DAY, '09:00:00'), TIMESTAMP(@hoje - INTERVAL 210 DAY, '17:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c300, 'CB-300 - Contêiner 3,00 m', 52000, 2, 'MENSAL', 1, 3200, 0, 0, 6400);
+VALUES (@c, @c300, 'CB-C - Contêiner Modelo C (3,00 m)', 52000, 2, 'MENSAL', 1, 3200, 0, 0, 6400);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status, devolvida_em) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-001'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 240 DAY), TIMESTAMP(@hoje - INTERVAL 209 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 210 DAY, '17:00:00')),
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-002'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 240 DAY), TIMESTAMP(@hoje - INTERVAL 209 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 210 DAY, '17:00:00'));
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-001'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 240 DAY), TIMESTAMP(@hoje - INTERVAL 209 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 210 DAY, '17:00:00')),
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-002'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 240 DAY), TIMESTAMP(@hoje - INTERVAL 209 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 210 DAY, '17:00:00'));
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje - INTERVAL 240 DAY, '%Y-%m-01'), @hoje - INTERVAL 240 DAY, 6400, 0, 0, FALSE);
 INSERT INTO pagamentos (parcela_id, registrado_por, valor, pago_em, forma, criado_em)
@@ -289,12 +306,12 @@ VALUES (@emp, @cli_carlos, @vista, @admin, 'LOC-000002', 'CT-000002', @hoje - IN
         @snap_empresa, TIMESTAMP(@hoje - INTERVAL 200 DAY, '09:00:00'), TIMESTAMP(@hoje - INTERVAL 185 DAY, '17:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c200, 'CB-200 - Contêiner 2,00 m', 24000, 3, 'DIARIA', 15, 80, 0, 0, 3600);
+VALUES (@c, @c200, 'CB-A - Contêiner Modelo A (2,00 m)', 24000, 3, 'DIARIA', 15, 80, 0, 0, 3600);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status, devolvida_em) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-001'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 200 DAY), TIMESTAMP(@hoje - INTERVAL 184 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 185 DAY, '17:00:00')),
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-002'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 200 DAY), TIMESTAMP(@hoje - INTERVAL 184 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 185 DAY, '17:00:00')),
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-003'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 200 DAY), TIMESTAMP(@hoje - INTERVAL 184 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 185 DAY, '17:00:00'));
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-001'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 200 DAY), TIMESTAMP(@hoje - INTERVAL 184 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 185 DAY, '17:00:00')),
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-002'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 200 DAY), TIMESTAMP(@hoje - INTERVAL 184 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 185 DAY, '17:00:00')),
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-003'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 200 DAY), TIMESTAMP(@hoje - INTERVAL 184 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 185 DAY, '17:00:00'));
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje - INTERVAL 200 DAY, '%Y-%m-01'), @hoje - INTERVAL 200 DAY, 3800, 0, 0, FALSE);
 INSERT INTO pagamentos (parcela_id, registrado_por, valor, pago_em, forma, criado_em)
@@ -313,11 +330,11 @@ VALUES (@emp, @cli_vale, @vista, @admin, 'LOC-000003', 'CT-000003', @hoje - INTE
         @snap_empresa, TIMESTAMP(@hoje - INTERVAL 150 DAY, '09:00:00'), TIMESTAMP(@hoje - INTERVAL 120 DAY, '17:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c250, 'CB-250 - Contêiner 2,50 m', 38000, 2, 'MENSAL', 1, 2400, 0, 0, 4800);
+VALUES (@c, @c250, 'CB-B - Contêiner Modelo B (2,50 m)', 38000, 2, 'MENSAL', 1, 2400, 0, 0, 4800);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status, devolvida_em) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-250-001'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 150 DAY), TIMESTAMP(@hoje - INTERVAL 119 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 120 DAY, '17:00:00')),
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-250-002'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 150 DAY), TIMESTAMP(@hoje - INTERVAL 119 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 120 DAY, '17:00:00'));
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-001'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 150 DAY), TIMESTAMP(@hoje - INTERVAL 119 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 120 DAY, '17:00:00')),
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-002'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 150 DAY), TIMESTAMP(@hoje - INTERVAL 119 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 120 DAY, '17:00:00'));
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje - INTERVAL 150 DAY, '%Y-%m-01'), @hoje - INTERVAL 150 DAY, 4800, 0, 0, FALSE);
 INSERT INTO pagamentos (parcela_id, registrado_por, valor, pago_em, forma, criado_em)
@@ -336,10 +353,10 @@ VALUES (@emp, @cli_eventos, @x2, @admin, 'LOC-000004', 'CT-000004', @hoje - INTE
         @snap_empresa, TIMESTAMP(@hoje - INTERVAL 110 DAY, '09:00:00'), TIMESTAMP(@hoje - INTERVAL 80 DAY, '17:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c300, 'CB-300 - Contêiner 3,00 m', 52000, 1, 'SEMANAL', 4.2857, 900, 0, 0, 3857.13);
+VALUES (@c, @c300, 'CB-C - Contêiner Modelo C (3,00 m)', 52000, 1, 'SEMANAL', 4.2857, 900, 0, 0, 3857.13);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status, devolvida_em) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-001'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 110 DAY), TIMESTAMP(@hoje - INTERVAL 79 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 80 DAY, '17:00:00'));
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-001'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 110 DAY), TIMESTAMP(@hoje - INTERVAL 79 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 80 DAY, '17:00:00'));
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje - INTERVAL 80 DAY, '%Y-%m-01'), @hoje - INTERVAL 80 DAY, 1928.56, 0, 0, FALSE);
 INSERT INTO pagamentos (parcela_id, registrado_por, valor, pago_em, forma, criado_em)
@@ -362,11 +379,11 @@ VALUES (@emp, @cli_eventos, @vista, @admin, 'LOC-000005', 'CT-000005', @hoje - I
         @snap_empresa, TIMESTAMP(@hoje - INTERVAL 75 DAY, '09:00:00'), TIMESTAMP(@hoje - INTERVAL 55 DAY, '17:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c200, 'CB-200 - Contêiner 2,00 m', 24000, 2, 'DIARIA', 20, 80, 0, 0, 3200);
+VALUES (@c, @c200, 'CB-A - Contêiner Modelo A (2,00 m)', 24000, 2, 'DIARIA', 20, 80, 0, 0, 3200);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status, devolvida_em) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-005'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 75 DAY), TIMESTAMP(@hoje - INTERVAL 54 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 55 DAY, '17:00:00')),
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-006'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 75 DAY), TIMESTAMP(@hoje - INTERVAL 54 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 55 DAY, '17:00:00'));
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-005'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 75 DAY), TIMESTAMP(@hoje - INTERVAL 54 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 55 DAY, '17:00:00')),
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-006'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 75 DAY), TIMESTAMP(@hoje - INTERVAL 54 DAY), 'DEVOLVIDA', TIMESTAMP(@hoje - INTERVAL 55 DAY, '17:00:00'));
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje - INTERVAL 75 DAY, '%Y-%m-01'), @hoje - INTERVAL 75 DAY, 3500, 0, 0, FALSE);
 INSERT INTO pagamentos (parcela_id, registrado_por, valor, pago_em, forma, criado_em)
@@ -390,16 +407,16 @@ SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_enderecos_entrega (contrato_id, endereco_do_cliente, cep, rua, numero, bairro, cidade, uf, referencia)
 VALUES (@c, FALSE, '12245100', 'Rua Obra Residencial Aquarius', 'S/N', 'Jardim Aquarius', 'São José dos Campos', 'SP', 'Portão da obra');
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c250, 'CB-250 - Contêiner 2,50 m', 38000, 2, 'MENSAL', 3, 2400, 0, 0, 14400);
+VALUES (@c, @c250, 'CB-B - Contêiner Modelo B (2,50 m)', 38000, 2, 'MENSAL', 3, 2400, 0, 0, 14400);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-250-001'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 60 DAY), TIMESTAMP(@hoje + INTERVAL 31 DAY), 'EM_USO'),
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-250-002'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 60 DAY), TIMESTAMP(@hoje + INTERVAL 31 DAY), 'EM_USO');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-001'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 60 DAY), TIMESTAMP(@hoje + INTERVAL 31 DAY), 'EM_USO'),
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-002'), @c250, @i, @admin, TIMESTAMP(@hoje - INTERVAL 60 DAY), TIMESTAMP(@hoje + INTERVAL 31 DAY), 'EM_USO');
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c200, 'CB-200 - Contêiner 2,00 m', 24000, 1, 'MENSAL', 3, 1600, 0, 0, 4800);
+VALUES (@c, @c200, 'CB-A - Contêiner Modelo A (2,00 m)', 24000, 1, 'MENSAL', 3, 1600, 0, 0, 4800);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-005'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 60 DAY), TIMESTAMP(@hoje + INTERVAL 31 DAY), 'EM_USO');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-005'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 60 DAY), TIMESTAMP(@hoje + INTERVAL 31 DAY), 'EM_USO');
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje - INTERVAL 30 DAY, '%Y-%m-01'), @hoje - INTERVAL 30 DAY, 6516.66, 0, 0, FALSE);
 INSERT INTO pagamentos (parcela_id, registrado_por, valor, pago_em, forma, criado_em)
@@ -421,10 +438,10 @@ VALUES (@emp, @cli_joao, @d30, @admin, 'LOC-000007', 'CT-000007', @hoje - INTERV
         @snap_empresa, TIMESTAMP(@hoje - INTERVAL 45 DAY, '09:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c200, 'CB-200 - Contêiner 2,00 m', 24000, 1, 'DIARIA', 60, 80, 0, 0, 4800);
+VALUES (@c, @c200, 'CB-A - Contêiner Modelo A (2,00 m)', 24000, 1, 'DIARIA', 60, 80, 0, 0, 4800);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-001'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 45 DAY), TIMESTAMP(@hoje + INTERVAL 16 DAY), 'EM_USO');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-001'), @c200, @i, @admin, TIMESTAMP(@hoje - INTERVAL 45 DAY), TIMESTAMP(@hoje + INTERVAL 16 DAY), 'EM_USO');
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje - INTERVAL 15 DAY, '%Y-%m-01'), @hoje - INTERVAL 15 DAY, 4800, 0, 0, FALSE);
 INSERT INTO pagamentos (parcela_id, registrado_por, valor, pago_em, forma, criado_em)
@@ -443,11 +460,11 @@ VALUES (@emp, @cli_mineracao, @d30, @admin, 'LOC-000008', 'CT-000008', @hoje - I
         @snap_empresa, TIMESTAMP(@hoje - INTERVAL 20 DAY, '09:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c300, 'CB-300 - Contêiner 3,00 m', 52000, 2, 'MENSAL', 6, 3200, 0, 0, 38400);
+VALUES (@c, @c300, 'CB-C - Contêiner Modelo C (3,00 m)', 52000, 2, 'MENSAL', 6, 3200, 0, 0, 38400);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-001'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 20 DAY), '9999-12-31 00:00:00', 'EM_USO'),
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-002'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 20 DAY), '9999-12-31 00:00:00', 'EM_USO');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-001'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 20 DAY), '9999-12-31 00:00:00', 'EM_USO'),
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-002'), @c300, @i, @admin, TIMESTAMP(@hoje - INTERVAL 20 DAY), '9999-12-31 00:00:00', 'EM_USO');
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada) VALUES
   (@c, 1, DATE_FORMAT(@hoje + INTERVAL 10 DAY, '%Y-%m-01'),  @hoje + INTERVAL 10 DAY,  6400, 0, 0, FALSE),
   (@c, 2, DATE_FORMAT(@hoje + INTERVAL 40 DAY, '%Y-%m-01'),  @hoje + INTERVAL 40 DAY,  6400, 0, 0, FALSE),
@@ -469,15 +486,15 @@ VALUES (@emp, @cli_mariana, @x2, @admin, 'LOC-000009', 'CT-000009', @hoje, 'DETE
         @snap_empresa, TIMESTAMP(@hoje, '08:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c200, 'CB-200 - Contêiner 2,00 m', 24000, 1, 'DIARIA', 14, 80, 0, 0, 1120);
+VALUES (@c, @c200, 'CB-A - Contêiner Modelo A (2,00 m)', 24000, 1, 'DIARIA', 14, 80, 0, 0, 1120);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-006'), @c200, @i, @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 15 DAY), 'EM_USO');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-006'), @c200, @i, @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 15 DAY), 'EM_USO');
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c250, 'CB-250 - Contêiner 2,50 m', 38000, 1, 'DIARIA', 14, 120, 0, 0, 1680);
+VALUES (@c, @c250, 'CB-B - Contêiner Modelo B (2,50 m)', 38000, 1, 'DIARIA', 14, 120, 0, 0, 1680);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-250-003'), @c250, @i, @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 15 DAY), 'EM_USO');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-003'), @c250, @i, @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 15 DAY), 'EM_USO');
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada) VALUES
   (@c, 1, DATE_FORMAT(@hoje + INTERVAL 30 DAY, '%Y-%m-01'), @hoje + INTERVAL 30 DAY, 1400, 0, 0, FALSE),
   (@c, 2, DATE_FORMAT(@hoje + INTERVAL 60 DAY, '%Y-%m-01'), @hoje + INTERVAL 60 DAY, 1400, 0, 0, FALSE);
@@ -495,10 +512,10 @@ VALUES (@emp, @cli_agro, @vista, @admin, 'LOC-000010', 'CT-000010', @hoje, 'DETE
         @snap_empresa, TIMESTAMP(@hoje, '09:00:00'));
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c300, 'CB-300 - Contêiner 3,00 m', 52000, 1, 'QUINZENAL', 2, 1700, 0, 0, 3400);
+VALUES (@c, @c300, 'CB-C - Contêiner Modelo C (3,00 m)', 52000, 1, 'QUINZENAL', 2, 1700, 0, 0, 3400);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-005'), @c300, @i, @admin, TIMESTAMP(@hoje + INTERVAL 7 DAY), TIMESTAMP(@hoje + INTERVAL 38 DAY), 'RESERVADA');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-005'), @c300, @i, @admin, TIMESTAMP(@hoje + INTERVAL 7 DAY), TIMESTAMP(@hoje + INTERVAL 38 DAY), 'RESERVADA');
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje + INTERVAL 7 DAY, '%Y-%m-01'), @hoje + INTERVAL 7 DAY, 4200, 0, 0, FALSE);
 
@@ -515,22 +532,12 @@ VALUES (@emp, @cli_carlos, @d30, @admin, 'LOC-000011', 'CT-000011', @hoje, 'DETE
         @snap_empresa, TIMESTAMP(@hoje, '10:00:00'), NOW(), 'Cliente desistiu da locação.');
 SET @c = LAST_INSERT_ID();
 INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (@c, @c200, 'CB-200 - Contêiner 2,00 m', 24000, 1, 'DIARIA', 7, 80, 0, 0, 560);
+VALUES (@c, @c200, 'CB-A - Contêiner Modelo A (2,00 m)', 24000, 1, 'DIARIA', 7, 80, 0, 0, 560);
 SET @i = LAST_INSERT_ID();
 INSERT INTO agenda_unidades (unidade_id, produto_id, contrato_item_id, criado_por, inicio, fim, status) VALUES
-  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-002'), @c200, @i, @admin, TIMESTAMP(@hoje + INTERVAL 3 DAY), TIMESTAMP(@hoje + INTERVAL 11 DAY), 'CANCELADA');
+  ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-002'), @c200, @i, @admin, TIMESTAMP(@hoje + INTERVAL 3 DAY), TIMESTAMP(@hoje + INTERVAL 11 DAY), 'CANCELADA');
 INSERT INTO parcelas (contrato_id, numero, competencia, vencimento, valor_original, acrescimo, desconto, cancelada)
 VALUES (@c, 1, DATE_FORMAT(@hoje + INTERVAL 33 DAY, '%Y-%m-01'), @hoje + INTERVAL 33 DAY, 560, 0, 0, TRUE);
-
--- ---------------------------------------------------------------------------
--- Contrato 12 — RASCUNHO (ainda não gerado: sem número, sem reserva e sem parcelas).
--- ---------------------------------------------------------------------------
-INSERT INTO contratos (empresa_id, cliente_id, condicao_pagamento_id, criado_por, data_emissao, prazo, data_inicio, data_fim,
-                       periodicidade, status, numero_parcelas, frete_deslocamento, outros_valores, caucao, criado_em)
-VALUES (@emp, @cli_agro, @d30, @admin, @hoje, 'DETERMINADO', @hoje + INTERVAL 20 DAY, @hoje + INTERVAL 50 DAY,
-        'MENSAL', 'RASCUNHO', 1, 0, 0, 0, NOW());
-INSERT INTO contrato_itens (contrato_id, produto_id, descricao_snapshot, valor_unitario_bem_snapshot, quantidade, periodicidade, numero_periodos, valor_unitario, desconto, outros, subtotal)
-VALUES (LAST_INSERT_ID(), @c250, 'CB-250 - Contêiner 2,50 m', 38000, 1, 'MENSAL', 1, 2400, 0, 0, 2400);
 
 -- Local de entrega dos demais contratos: cópia do endereço cadastral do cliente
 -- (só o contrato 6 tem entrega em outro endereço, gravada acima).
@@ -553,43 +560,43 @@ UPDATE preferencias_contrato
 
 -- Em andamento: o contêiner fica em MANUTENCAO e bloqueado até a conclusão.
 INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, iniciada_em, descricao, criado_em)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-250-004'), @carla, @admin, 'Preventiva', 'ALTA', 'EM_ANDAMENTO',
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-004'), @carla, @admin, 'Preventiva', 'ALTA', 'EM_ANDAMENTO',
         TIMESTAMP(@hoje), TIMESTAMP(@hoje, '08:00:00'), 'Revisão da parte elétrica e do ar-condicionado.', TIMESTAMP(@hoje - INTERVAL 2 DAY, '14:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-250-004'), @c250, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), '9999-12-31 00:00:00', 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-B-004'), @c250, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), '9999-12-31 00:00:00', 'MANUTENCAO');
 
 -- Agendada para hoje, urgente.
 INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, descricao, criado_em)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-003'), @rafael, @admin, 'Corretiva', 'URGENTE', 'AGENDADA',
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-003'), @rafael, @admin, 'Corretiva', 'URGENTE', 'AGENDADA',
         TIMESTAMP(@hoje), 'Porta traseira emperrada; trocar dobradiças.', TIMESTAMP(@hoje - INTERVAL 1 DAY, '16:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-003'), @c300, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 1 DAY), 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-003'), @c300, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), TIMESTAMP(@hoje + INTERVAL 1 DAY), 'MANUTENCAO');
 
 -- Agendada para daqui a 5 dias.
 INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, descricao, criado_em)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-007'), @carla, @admin, 'Limpeza', 'BAIXA', 'AGENDADA',
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-007'), @carla, @admin, 'Limpeza', 'BAIXA', 'AGENDADA',
         TIMESTAMP(@hoje + INTERVAL 5 DAY), 'Higienização completa antes da próxima locação.', NOW());
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-007'), @c200, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje + INTERVAL 5 DAY), TIMESTAMP(@hoje + INTERVAL 6 DAY), 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-007'), @c200, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje + INTERVAL 5 DAY), TIMESTAMP(@hoje + INTERVAL 6 DAY), 'MANUTENCAO');
 
 -- Concluídas neste mês (contam em "Concluídas no mês"); a agenda termina na conclusão.
 INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, iniciada_em, concluida_em, descricao, custo, criado_em)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-002'), @admin, @admin, 'Vistoria', 'MEDIA', 'CONCLUIDA',
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-002'), @admin, @admin, 'Vistoria', 'MEDIA', 'CONCLUIDA',
         TIMESTAMP(@hoje), TIMESTAMP(@hoje), NOW(), 'Vistoria de devolução.', 180, TIMESTAMP(@hoje - INTERVAL 3 DAY, '11:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-200-002'), @c200, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), GREATEST(NOW(), TIMESTAMP(@hoje) + INTERVAL 1 SECOND), 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-A-002'), @c200, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), GREATEST(NOW(), TIMESTAMP(@hoje) + INTERVAL 1 SECOND), 'MANUTENCAO');
 
 INSERT INTO manutencoes (unidade_id, responsavel_usuario_id, criado_por, tipo, prioridade, status, data_prevista, iniciada_em, concluida_em,
                          responsavel_externo, descricao, custo, criado_em)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-005'), @rafael, @admin, 'Pintura', 'MEDIA', 'CONCLUIDA',
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-005'), @rafael, @admin, 'Pintura', 'MEDIA', 'CONCLUIDA',
         TIMESTAMP(@hoje), TIMESTAMP(@hoje), NOW(), 'Pinturas Vale LTDA', 'Pintura externa e tratamento de ferrugem.', 950,
         TIMESTAMP(@hoje - INTERVAL 5 DAY, '09:00:00'));
 INSERT INTO agenda_unidades (unidade_id, produto_id, manutencao_id, criado_por, inicio, fim, status)
-VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-300-005'), @c300, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), GREATEST(NOW(), TIMESTAMP(@hoje) + INTERVAL 1 SECOND), 'MANUTENCAO');
+VALUES ((SELECT id FROM unidades_fisicas WHERE codigo = 'CB-C-005'), @c300, LAST_INSERT_ID(), @admin, TIMESTAMP(@hoje), GREATEST(NOW(), TIMESTAMP(@hoje) + INTERVAL 1 SECOND), 'MANUTENCAO');
 
 COMMIT;
 
--- Resumo (deve mostrar: 9 clientes, 3 produtos, 19 contêineres, 12 contratos, R$ 30.873,79 recebidos).
+-- Resumo (deve mostrar: 9 clientes, 3 produtos, 31 contêineres, 11 contratos, R$ 30.873,79 recebidos).
 SELECT (SELECT COUNT(*) FROM pessoas WHERE tipo_cadastro IN ('CLIENTE', 'AMBOS'))     AS clientes,
        (SELECT COUNT(*) FROM produtos)                                                 AS produtos,
        (SELECT COUNT(*) FROM unidades_fisicas)                                         AS conteineres,
