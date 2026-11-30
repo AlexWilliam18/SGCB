@@ -1412,9 +1412,6 @@ td {
     font-size: 0; /* esconde o texto "Sair"; fica o ícone (aria-label/title no nav.php) */
   }
 
-  /* Resumo fixo do cadastro de contrato não pode ficar atrás da faixa do topo */
-  :root[data-nav="topo"] .contract-summary {
-    top: calc(56px + 24px);
-    max-height: calc(100dvh - 56px - 48px);
-  }
+  /* O ajuste do resumo do cadastro de contrato com o menu no topo fica no cadastro-contrato.css,
+     junto das regras que decidem quando o resumo é fixo */
 }

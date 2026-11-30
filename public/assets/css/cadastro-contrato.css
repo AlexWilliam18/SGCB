@@ -278,3 +278,10 @@
   .contract-summary { position: static; max-height: none; overflow: visible; }
   .summary-details { flex: auto; min-height: 0; padding-right: 0; overflow: visible; }
 }
+
+/* Menu no topo: o resumo fixo desce abaixo da faixa (56px) para não ficar atrás dela.
+   Só vale quando o resumo é fixo (tela larga e alta); antes ficava no dashboard.css e, por ser
+   mais específica, mantinha a altura máxima nas telas baixas e o conteúdo vazava sobre o total. */
+@media (min-width: 1151px) and (min-height: 851px) {
+  :root[data-nav="topo"] .contract-summary { top: calc(56px + 24px); max-height: calc(100dvh - 56px - 48px); }
+}
