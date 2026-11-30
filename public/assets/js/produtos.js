@@ -26,6 +26,24 @@
     value === null || value === undefined
       ? '—'
       : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value));
+  // Valor digitado no formato brasileiro ("22.500,00", "R$ 22500") → "22500.00" para a API; null se inválido.
+  // Sem isso, "22.500" seria lido pelo servidor como 22,5 (o ponto vira decimal quando não há vírgula).
+  const parseMoney = text => {
+    const limpo = String(text || '').replace(/[R$\s ]/g, '').replace(/\./g, '').replace(',', '.');
+    return /^\d+(\.\d{1,2})?$/.test(limpo) ? Number(limpo).toFixed(2) : null;
+  };
+  // Data AAAA-MM-DD → DD/MM/AAAA.
+  const dateBr = value => (/^\d{4}-\d{2}-\d{2}/.test(value || '') ? value.slice(0, 10).split('-').reverse().join('/') : '—');
+  // Fornecedores ativos (GET /api/produtos/opcoes), buscados uma vez para o "Ajustar estoque".
+  let supplierRequest = null;
+  const loadSuppliers = () =>
+    (supplierRequest ??= fetch(window.SGCB_API + 'produtos/opcoes', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : Promise.reject()))
+      .then(data => (Array.isArray(data.fornecedores) ? data.fornecedores : []))
+      .catch(() => {
+        supplierRequest = null; // tenta de novo na próxima abertura
+        return [];
+      }));
   $('product-search').value = state.q;
   $('product-status').value = state.status;
   $('product-order').value = state.ordem;
@@ -289,6 +307,32 @@
         dl.append(div);
       });
       container.append(dl);
+      // Origem dos contêineres: cada entrada de estoque com fornecedor, valor pago e quantidade.
+      if (product.origens?.length) {
+        const section = document.createElement('section'),
+          title = document.createElement('h3'),
+          table = document.createElement('table'),
+          head = table.createTHead().insertRow(),
+          body = table.createTBody();
+        section.className = 'product-origins';
+        title.textContent = 'Origem dos contêineres';
+        ['Entrada', 'Compra', 'Fornecedor', 'Valor pago (cada)', 'Contêineres'].forEach(text => {
+          const th = document.createElement('th');
+          th.scope = 'col';
+          th.textContent = text;
+          head.append(th);
+        });
+        product.origens.forEach(o => {
+          const row = body.insertRow();
+          const qtd = o.ativas < o.quantidade ? `${o.quantidade} (${o.ativas} ativos)` : String(o.quantidade);
+          // "Compra" = data da compra informada (opcional); sem ela, mostra "—".
+          [dateBr(o.entrada), dateBr(o.data_compra), o.fornecedor || 'Não informado', money(o.valor_compra), qtd].forEach(
+            text => (row.insertCell().textContent = text)
+          );
+        });
+        section.append(title, table);
+        container.append(section);
+      }
       SGCBDisponibilidade.upcoming(container, id);
       if (!product.precos?.length) {
         const p = document.createElement('p');
@@ -319,7 +363,13 @@
       const ajuste = SGCBAcoes.formulario(
         container,
         'Ajustar estoque',
-        [{ nome: 'quantidade', rotulo: 'Unidades (+ entram, − saem)', tipo: 'number', placeholder: 'Ex.: 2 ou -1', obrigatorio: true }],
+        [
+          { nome: 'quantidade', rotulo: 'Unidades (+ entram, − saem)', tipo: 'number', placeholder: 'Ex.: 2 ou -1', obrigatorio: true },
+          // Só na entrada: de quem os contêineres foram comprados (fornecedores do cadastro de Clientes) e quanto custou cada um.
+          { nome: 'fornecedor_id', rotulo: 'Fornecedor (entrada)', tipo: 'select', opcoes: [['', 'Carregando fornecedores…']] },
+          { nome: 'valor_compra', rotulo: 'Valor pago por contêiner (entrada)', placeholder: 'R$ 0,00' },
+          { nome: 'data_compra', rotulo: 'Data da compra (opcional)', tipo: 'date' },
+        ],
         'Aplicar',
         async dados => {
           const texto = String(dados.quantidade).trim();
@@ -329,15 +379,43 @@
           if (Math.abs(quantidade) > LIMITE_AJUSTE) throw Error(`Ajuste no máximo ${LIMITE_AJUSTE} unidades por vez.`);
           const n = Math.abs(quantidade);
           const plural = n === 1 ? 'contêiner' : 'contêineres';
-          const pergunta =
-            quantidade > 0
-              ? `Incluir ${n} ${plural} novo(s) em ${product.nome}? Eles entram como disponíveis, com códigos ${product.codigo}-NNN.`
-              : `Retirar ${n} ${plural} de ${product.nome} do estoque? Saem só unidades disponíveis e sem reserva; elas ficam inativas e o histórico é mantido.`;
+          const envio = { quantidade };
+          let pergunta;
+          if (quantidade > 0) {
+            // Entrada: fornecedor e valor pago são obrigatórios (o servidor confere de novo).
+            if (!dados.fornecedor_id) throw Error('Selecione o fornecedor dos contêineres que entram.');
+            const valor = parseMoney(dados.valor_compra);
+            if (!valor || Number(valor) <= 0) throw Error('Informe o valor pago por contêiner. Ex.: 22.500,00');
+            envio.fornecedor_id = Number(dados.fornecedor_id);
+            envio.valor_compra = valor;
+            if (dados.data_compra) envio.data_compra = dados.data_compra; // opcional
+            const nomeFornecedor = campoFornecedor.selectedOptions[0]?.textContent || 'o fornecedor';
+            pergunta = `Incluir ${n} ${plural} novo(s) em ${product.nome}, comprado(s) de ${nomeFornecedor} por ${money(valor)} cada? Eles entram como disponíveis, com códigos ${product.codigo}-NNN.`;
+          } else {
+            pergunta = `Retirar ${n} ${plural} de ${product.nome} do estoque? Saem só unidades disponíveis e sem reserva; elas ficam inativas e o histórico é mantido.`;
+          }
           if (!confirm(pergunta)) return;
-          await SGCBAcoes.executar('produtos/' + encodeURIComponent(id) + '/estoque', { quantidade });
+          await SGCBAcoes.executar('produtos/' + encodeURIComponent(id) + '/estoque', envio);
           atualizar();
         }
       );
+      // Fornecedores no select (o primeiro item pede a escolha). Fornecedor e valor só valem para a entrada:
+      // com quantidade negativa (retirada) os dois campos ficam desativados.
+      const campoFornecedor = ajuste.querySelector('[name=fornecedor_id]'),
+        campoValor = ajuste.querySelector('[name=valor_compra]'),
+        campoData = ajuste.querySelector('[name=data_compra]');
+      campoValor.inputMode = 'decimal';
+      loadSuppliers().then(lista => {
+        campoFornecedor.replaceChildren(new Option(lista.length ? 'Selecione o fornecedor' : 'Nenhum fornecedor ativo cadastrado', ''));
+        lista.forEach(f => campoFornecedor.append(new Option(f.nome, f.id)));
+      });
+      const alternarOrigem = () => {
+        const saida = /^\s*-/.test(ajuste.querySelector('[name=quantidade]').value);
+        campoFornecedor.disabled = saida;
+        campoValor.disabled = saida;
+        campoData.disabled = saida;
+      };
+      ajuste.querySelector('[name=quantidade]').addEventListener('input', alternarOrigem);
       const campoQuantidade = ajuste.querySelector('[name=quantidade]');
       campoQuantidade.step = '1';
       campoQuantidade.min = String(-LIMITE_AJUSTE);
@@ -387,9 +465,12 @@
     const created = JSON.parse(sessionStorage.getItem('produto-criado') || 'null');
     if (created) {
       // "editado" vem da edição do produto (cadastro-produto.js com ?id=).
+      // "entrada" vem do Novo produto com um modelo já existente (contêineres incluídos nesse modelo).
       $('category-success').textContent = created.editado
         ? 'Produto “' + created.nome + '” atualizado com sucesso.'
-        : 'Produto “' + created.nome + '” cadastrado com sucesso. ' + created.unidades + ' unidade(s) criada(s).';
+        : created.entrada
+          ? 'Entrada registrada: ' + created.unidades + ' contêiner(es) incluído(s) em “' + created.nome + '”.'
+          : 'Produto “' + created.nome + '” cadastrado com sucesso. ' + created.unidades + ' unidade(s) criada(s).';
       $('category-success').hidden = false;
       sessionStorage.removeItem('produto-criado');
     }

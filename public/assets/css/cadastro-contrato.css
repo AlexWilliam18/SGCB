@@ -127,7 +127,9 @@
 /* Opção indisponível (cliente sem endereço cadastrado) */
 .address-option:has(input:disabled) { cursor: not-allowed; opacity: .6; }
 /* Campos preenchidos com o endereço do cliente: só leitura (desativados) */
-.address-grid input:disabled, .address-bottom-grid input:disabled, .address-bottom-grid select:disabled { background: var(--surface-2); color: var(--contract-muted); }
+/* Campos travados (endereço do cliente). Só a COR de fundo muda: "background:" reiniciaria o repeat/posição
+   da seta do select e, no tema escuro, a seta clara se repetia pelo campo todo (zigue-zague no Estado). */
+.address-grid input:disabled, .address-bottom-grid input:disabled, .address-bottom-grid select:disabled { background-color: var(--surface-2); color: var(--contract-muted); }
 .address-grid { grid-template-columns: 148fr 330fr 110fr 184fr; }
 .address-bottom-grid { grid-template-columns: 200fr 80fr 220fr 272fr; }
 
