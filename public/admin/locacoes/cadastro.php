@@ -123,9 +123,13 @@ require __DIR__ . '/../../../includes/head.php';
             <div class="step-heading"><span class="step-number" aria-hidden="true">5</span><h3 id="commercial-title">Condições comerciais</h3></div>
             <p class="section-help">Confira os valores e as condições acordadas com o cliente.</p>
             <div class="field-grid three-columns">
-              <label class="contract-field">Condição de pagamento *<select name="paymentCondition" required><option value="">Carregando…</option></select></label>
+              <!-- Condição de pagamento e quantidade de parcelas num campo só: as condições cadastradas já trazem as parcelas;
+                   "Parcelado em…" abre ao lado a caixa para digitar quantas (cadastro-contrato.js). -->
+              <div class="contract-field payment-field"><label for="payment-condition">Condição de pagamento *</label>
+                <div class="payment-combo"><select id="payment-condition" name="paymentCondition" required><option value="">Carregando…</option></select>
+                  <span class="installments-box" id="installments-box" hidden><input name="installments" type="number" min="1" max="120" step="1" value="1" required aria-label="Quantidade de parcelas"><span aria-hidden="true">vezes</span></span></div>
+              </div>
               <label class="contract-field">Primeiro vencimento *<input name="firstDue" type="date" required></label>
-              <label class="contract-field">Quantidade de parcelas *<input name="installments" type="number" min="1" max="120" step="1" value="1" required></label>
               <label class="contract-field">Dia recorrente de cobrança<input name="dueDay" type="number" min="1" max="31" step="1" placeholder="Opcional"></label>
               <label class="contract-field">Frete / deslocamento (R$)<input name="freight" type="text" inputmode="numeric" maxlength="18" value="0,00"></label>
               <label class="contract-field">Outras despesas gerais (R$)<input name="other" type="text" inputmode="numeric" maxlength="18" value="0,00"></label>
