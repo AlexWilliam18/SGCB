@@ -4,8 +4,9 @@
  * cadastro-usuario.js valida os campos, busca os cargos em /api/usuarios/opcoes e
  * grava em /api/usuarios (POST) com o token CSRF. A senha vira hash bcrypt no model Usuario.
  * Com ?id=5 abre em modo edição: carrega /api/usuarios/5 e salva em /api/usuarios/5
- * Na edição, a seção de senha vira "Redefinir senha" e só aparece para o Administrador Master editando
- * OUTRO usuário (salva em /api/usuarios/5/senha). Para os demais, ela fica escondida.
+ * Na edição, a seção de senha só aparece para o Administrador Master: "Redefinir senha" quando edita
+ * OUTRO usuário (salva em /api/usuarios/5/senha) e "Alterar minha senha" quando edita a si mesmo
+ * (pede a senha atual; salva em /api/conta/senha). Para os demais, ela fica escondida.
  */
 
 require __DIR__ . '/../../../src/bootstrap.php';
@@ -22,11 +23,14 @@ if (!Usuario::temPermissao((int) Autenticacao::usuario()['id'], 'usuarios', 'vis
 $idEdicao = max(0, (int) ($_GET['id'] ?? 0));
 $editando = $idEdicao > 0;
 
-// Na edição, só o Administrador Master (cargo ADMIN) vê "Redefinir senha", e só para OUTRO usuário
-// (a própria senha ele troca pela tela de troca de senha). A API confere de novo (UsuarioController::redefinirSenha).
+// Na edição, a seção de senha só aparece para o Administrador Master (cargo ADMIN):
+//   - editando OUTRO usuário: "Redefinir senha" (sem a senha atual; API UsuarioController::redefinirSenha);
+//   - editando a SI MESMO (link "Perfil" do menu): "Alterar minha senha", que pede a senha atual (API conta/senha).
 $logado             = Autenticacao::usuario();
-$podeRedefinirSenha = $editando && ($logado['cargo_codigo'] ?? '') === Usuario::CARGO_ADMIN && (int) $logado['id'] !== $idEdicao;
-$mostrarAcesso      = !$editando || $podeRedefinirSenha;
+$ehMaster           = ($logado['cargo_codigo'] ?? '') === Usuario::CARGO_ADMIN;
+$podeRedefinirSenha = $editando && $ehMaster && (int) $logado['id'] !== $idEdicao;
+$trocaPropriaSenha  = $editando && $ehMaster && (int) $logado['id'] === $idEdicao;
+$mostrarAcesso      = !$editando || $podeRedefinirSenha || $trocaPropriaSenha;
 
 $titulo       = $editando ? 'Editar usuário' : 'Novo usuário';
 $css          = ['dashboard.css', 'cadastro-usuario.css'];
@@ -68,9 +72,15 @@ require __DIR__ . '/../../../includes/head.php';
           </section>
           <!-- 2. Dados de acesso. Cadastro: senha inicial (obrigatória). Edição: só o Administrador Master vê,
                como "Redefinir senha" (opcional; em branco mantém a senha atual). A senha vira hash e nunca é exibida. -->
-          <section class="user-create-section" aria-labelledby="user-access-title" data-redefinir-senha="<?= $podeRedefinirSenha ? '1' : '' ?>"<?= $mostrarAcesso ? '' : ' hidden' ?>>
-            <h3 id="user-access-title"><?= $editando ? 'Redefinir senha' : 'Dados de acesso' ?></h3>
-<?php if ($editando): ?>
+          <section class="user-create-section" aria-labelledby="user-access-title" data-redefinir-senha="<?= $podeRedefinirSenha ? '1' : '' ?>" data-propria-senha="<?= $trocaPropriaSenha ? '1' : '' ?>"<?= $mostrarAcesso ? '' : ' hidden' ?>>
+            <h3 id="user-access-title"><?= $trocaPropriaSenha ? 'Alterar minha senha' : ($editando ? 'Redefinir senha' : 'Dados de acesso') ?></h3>
+<?php if ($trocaPropriaSenha): ?>
+            <p class="user-help user-reset-help">Para trocar a sua senha, digite a senha atual e a nova senha e salve; deixe em branco para manter a atual. Por segurança, os "lembrar de mim" abertos em outros aparelhos são encerrados.</p>
+            <!-- Senha atual: só na troca da própria senha (confirma que é o próprio Master quem está trocando) -->
+            <div class="user-form-grid user-credentials-grid">
+              <div class="user-field"><label for="senha-atual">Senha atual</label><input id="senha-atual" name="senha_atual" type="password" placeholder="Sua senha de hoje" maxlength="72" autocomplete="current-password"><p class="user-error" id="error-senha-atual" hidden></p></div>
+            </div>
+<?php elseif ($editando): ?>
             <p class="user-help user-reset-help">A senha atual não pode ser exibida (ela é guardada criptografada). Para trocar, digite uma nova senha e salve; deixe em branco para manter a atual. A pessoa sai das sessões "lembrar de mim" abertas.</p>
 <?php endif; ?>
             <div class="user-form-grid user-credentials-grid">
@@ -80,7 +90,8 @@ require __DIR__ . '/../../../includes/head.php';
             <p class="user-help" id="password-help">Use de 8 a 72 caracteres, com letras e números. Letras acentuadas contam como 2 caracteres nesse limite.</p>
             <!-- Mostra o que está sendo digitado nos dois campos (troca type password ↔ text no cadastro-usuario.js) -->
             <label class="user-first-access" for="mostrar-senha"><input id="mostrar-senha" type="checkbox"><span>Mostrar senha digitada</span></label>
-            <label class="user-first-access" for="alterar-senha"><input id="alterar-senha" name="alterar_senha" type="checkbox" aria-describedby="first-access-help"<?= $editando ? '' : ' checked' ?>><span>Marcar como senha provisória</span></label><p class="user-help" id="first-access-help">Combine com o usuário a troca da senha. Por enquanto o sistema só registra a marcação e não obriga a troca no primeiro acesso.</p>
+            <!-- "Senha provisória" não vale para a própria senha (quem troca é a própria pessoa) -->
+            <label class="user-first-access" for="alterar-senha"<?= $trocaPropriaSenha ? ' hidden' : '' ?>><input id="alterar-senha" name="alterar_senha" type="checkbox" aria-describedby="first-access-help"<?= $editando ? '' : ' checked' ?>><span>Marcar como senha provisória</span></label><p class="user-help" id="first-access-help"<?= $trocaPropriaSenha ? ' hidden' : '' ?>>Combine com o usuário a troca da senha. Por enquanto o sistema só registra a marcação e não obriga a troca no primeiro acesso.</p>
           </section>
           <!-- 3. Perfil de acesso: data-cargo é o código do cargo; o value (id) vem da API -->
           <section class="user-create-section" aria-labelledby="user-role-title">

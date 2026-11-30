@@ -182,6 +182,11 @@
     margin-top: 20px
 }
 
+/* Dentro do "Ajustar estoque" a observação fica logo abaixo do título, com espaço antes dos campos */
+.detail-form .product-stock-note {
+    margin: 0 0 12px
+}
+
 /* "Origem dos contêineres": uma linha por entrada de estoque (fornecedor e valor pago).
    A tabela global (dashboard.css) tem largura mínima de 650px e corta o texto; aqui ela se ajusta ao diálogo. */
 .product-origins {
