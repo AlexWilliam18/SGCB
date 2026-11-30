@@ -615,7 +615,17 @@ final class Contrato extends Modelo
         if ($clienteId !== null && ($cliente === null || !$cliente['ativo'] || $cliente['tipo_cadastro'] === 'FORNECEDOR')) {
             $erros['cliente_id'] = 'Selecione um cliente ativo.';
         }
-        $condicaoId ??= $cliente['condicao_pagamento_id'] ?? null;
+        // "Parcelado em…" na tela: sem condição cadastrada e com a quantidade obrigatória.
+        // Fora isso, a condição padrão do cliente vale quando o contrato não informa outra.
+        $personalizado = filter_var($dados['parcelamento_personalizado'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($personalizado) {
+            $condicaoId = null;
+            if ($parcelas === null && !isset($erros['numero_parcelas'])) {
+                $erros['numero_parcelas'] = 'Informe a quantidade de parcelas.';
+            }
+        } else {
+            $condicaoId ??= $cliente['condicao_pagamento_id'] ?? null;
+        }
         $condicao     = $condicaoId !== null ? CondicaoPagamento::buscar($condicaoId) : null;
         if ($condicaoId !== null && ($condicao === null || !$condicao['ativo'])) {
             $erros['condicao_pagamento_id'] = 'Selecione uma condição de pagamento ativa.';

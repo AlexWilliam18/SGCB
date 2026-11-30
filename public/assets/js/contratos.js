@@ -361,7 +361,9 @@
         (entrega.referencia ? ` • Ref.: ${entrega.referencia}` : '')
       : 'endereço não informado';
     const periodo = c.data_fim ? `${date(c.data_inicio)} a ${date(c.data_fim)}` : `a partir de ${date(c.data_inicio)} (prazo indeterminado)`;
-    const cobranca = [PERIODICIDADE[c.periodicidade] || c.periodicidade || '—', c.condicao_pagamento].filter(Boolean).join(' • ');
+    // Sem condição cadastrada = parcelado livre ("Parcelado em 12x").
+    const pagamento = c.condicao_pagamento || (c.numero_parcelas ? `Parcelado em ${c.numero_parcelas}x` : '');
+    const cobranca = [PERIODICIDADE[c.periodicidade] || c.periodicidade || '—', pagamento].filter(Boolean).join(' • ');
     const mercadoria = itens.reduce((total, i) => total + (i.subtotal || 0), 0);
 
     return [
