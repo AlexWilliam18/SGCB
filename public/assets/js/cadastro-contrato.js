@@ -14,6 +14,9 @@
   const $ = selector => document.querySelector(selector);
   const form = $('#contract-form');
   const field = name => form.elements.namedItem(name);
+  // Valor da opção "Parcelado em…" no select de condição de pagamento.
+  const CUSTOM_CONDITION = 'PERSONALIZADO';
+  const isCustomCondition = () => field('paymentCondition').value === CUSTOM_CONDITION;
   const listUrl = $('#contract-form-main').dataset.listaUrl;
   const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   // Periodicidades que a Casa Barretto cobra (sem semanal).
@@ -115,6 +118,8 @@
     // Condições de pagamento ativas.
     field('paymentCondition').replaceChildren(option('', 'Selecione'));
     options.condicoes_pagamento.forEach(c => field('paymentCondition').append(option(c.id, c.nome)));
+    // Última opção: parcelamento livre, com a quantidade digitada ao lado (substitui o antigo campo "Quantidade de parcelas").
+    field('paymentCondition').append(option(CUSTOM_CONDITION, 'Parcelado em…'));
     if (options.condicoes_pagamento.length) field('paymentCondition').value = options.condicoes_pagamento[0].id;
     applyCondition();
     // Primeiro item já aberto.
@@ -336,8 +341,16 @@
   // ---------------------------------------------------------------------------
 
   function applyCondition() {
+    // Parcelado livre: mostra a caixa de parcelas ao lado do select (sugere 4 se ainda estiver em 1).
+    const custom = isCustomCondition();
+    $('#installments-box').hidden = !custom;
+    if (custom) {
+      if ((Number(field('installments').value) || 0) < 2) field('installments').value = 4;
+      return;
+    }
     const condition = options.condicoes_pagamento.find(c => String(c.id) === field('paymentCondition').value);
     if (!condition) return;
+    // Condição cadastrada: as parcelas vêm dela (a caixa fica escondida).
     field('installments').value = condition.numero_parcelas_padrao || 1;
     if (!firstDueEdited && field('start').value) field('firstDue').value = addDays(field('start').value, condition.dias_primeiro_vencimento || 0);
   }
@@ -353,7 +366,9 @@
       entrega_origem: deliverySource(),
       entrega: deliveryData(),
       responsavel: pj ? { nome: field('signerName').value.trim(), cpf: digits(field('signerDocument').value) } : null,
-      condicao_pagamento_id: field('paymentCondition').value,
+      // Parcelado livre não tem condição cadastrada: vai sem condição e com a quantidade digitada.
+      condicao_pagamento_id: isCustomCondition() ? '' : field('paymentCondition').value,
+      parcelamento_personalizado: isCustomCondition(),
       data_emissao: field('issueDate').value,
       prazo: field('term').value,
       data_inicio: field('start').value,
@@ -507,8 +522,10 @@
     });
 
     // Identificação.
-    const condition = options.condicoes_pagamento.find(c => String(c.id) === field('paymentCondition').value);
-    const status = field('status').value === 'ATIVO' ? 'Ativo (gerado ao salvar)' : 'Rascunho';
+    const condition = isCustomCondition()
+      ? { nome: `Parcelado em ${Math.max(1, Number(field('installments').value) || 1)}x` }
+      : options.condicoes_pagamento.find(c => String(c.id) === field('paymentCondition').value);
+    const status =field('status').value === 'ATIVO' ? 'Ativo (gerado ao salvar)' : 'Rascunho';
     summaryRows('#summary-identification', [
       ['Nº da locação', 'Automático'], ['Nº do contrato', 'Automático'], ['Emissão', dateLabel(field('issueDate').value)],
       ['Prazo', fixed ? 'Determinado' : 'Indeterminado'],
@@ -744,7 +761,8 @@
     mensagem: 'CPF do responsável inválido.',
     mostrarErro: (input, message) => (message ? input.setAttribute('aria-invalid', 'true') : input.removeAttribute('aria-invalid')),
   });
-  field('paymentCondition').addEventListener('change', applyCondition);
+  // Ao escolher "Parcelado", já seleciona o número de parcelas para digitar por cima.
+  field('paymentCondition').addEventListener('change', () => { applyCondition(); if (isCustomCondition()) field('installments').select(); });
   field('firstDue').addEventListener('input', () => { firstDueEdited = true; });
   // Datas mudam os contêineres livres e o 1º vencimento sugerido.
   field('start').addEventListener('change', () => { applyCondition(); reloadAllUnits(); });

@@ -72,6 +72,13 @@
    Fica a 16px da borda direita, como nos filtros; o padding evita que o texto passe por baixo dela. */
 .contract-field select { appearance: none; -webkit-appearance: none; padding-right: 40px; background: var(--surface) url("../img/icones/seta-baixo.svg") no-repeat right 16px center / 10px 6px; cursor: pointer; }
 .contract-field input[readonly], .readonly-output { background: var(--surface-2); color: var(--muted); }
+/* Condição de pagamento + parcelas no mesmo campo: o select ocupa o espaço e a caixa de parcelas aparece ao lado */
+.payment-field > label { font: inherit; }
+.payment-combo { display: flex; gap: 8px; min-width: 0; }
+.payment-combo select { flex: 1 1 auto; min-width: 0; }
+.installments-box { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--contract-muted); font-weight: 400; }
+.installments-box[hidden] { display: none; }
+.contract-field .installments-box input { width: 72px; padding: 0 10px; text-align: center; }
 .contract-field input:disabled { background: var(--surface-2); color: var(--subtle); cursor: default; }
 .contract-field textarea { height: auto; min-height: 110px; padding: 12px; resize: vertical; line-height: 21px; }
 .contract-field input::placeholder, .contract-field textarea::placeholder { color: var(--subtle); }
