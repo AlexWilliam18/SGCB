@@ -1,5 +1,5 @@
 -- =============================================================================
--- SGCB - Migração 001: criação do banco e das 28 tabelas do DER "Casa_Barretto_DER" (Wiki).
+-- SGCB - Migração 001: criação do banco e das 29 tabelas do DER "Casa_Barretto_DER" (Wiki).
 --
 -- Os tipos de dados seguem a documentação do DER (BIGINT UNSIGNED, VARCHAR, DECIMAL, DATETIME, ENUM...).
 --
